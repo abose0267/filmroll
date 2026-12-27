@@ -206,7 +206,7 @@ export function ContactSheet({ photos, roll, names, onOpen, reveal }: { photos: 
               );
             })}
           </div>
-          <div className="flex justify-between px-1 font-mono text-[8px] tracking-widest text-amber/50">
+          <div aria-hidden className="flex justify-between px-1 font-mono text-[8px] tracking-widest text-amber/90">
             <span>{code}</span>
             <span>FILMROLL</span>
             <span>{code}</span>

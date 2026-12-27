@@ -154,3 +154,9 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
 }
 
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* The wind coach's ghost thumb: fades in, slides the way the wheel winds, fades out, rests. */
+@keyframes coach-x { 0% { opacity: 0; transform: translateX(0); } 10% { opacity: 1; transform: translateX(0); } 62% { opacity: 1; transform: translateX(var(--coach)); } 76%, 100% { opacity: 0; transform: translateX(var(--coach)); } }
+@keyframes coach-y { 0% { opacity: 0; transform: translateY(0); } 10% { opacity: 1; transform: translateY(0); } 62% { opacity: 1; transform: translateY(var(--coach)); } 76%, 100% { opacity: 0; transform: translateY(var(--coach)); } }
+.coach-x { animation: coach-x 2.1s ease-in-out infinite; }
+.coach-y { animation: coach-y 2.1s ease-in-out infinite; }

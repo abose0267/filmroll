@@ -226,20 +226,18 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
 /** First use: a ghost thumb slides along the wheel the way it winds (still, under reduced motion). */
 function Coach({ vertical, travel }: { vertical: boolean; travel: number }) {
   const reduce = useReducedMotion();
-  const along = vertical ? 'y' : 'x';
   return (
-    <span aria-hidden data-coach className="pointer-events-none absolute inset-0 z-10">
-      <motion.span
-        className={cx('absolute flex items-center', vertical ? 'left-1/2 top-2 -ml-[15px] flex-col-reverse' : 'left-2 top-1/2 -mt-[15px] flex-row-reverse')}
-        initial={false}
-        animate={reduce ? { [along]: Math.round(travel / 3), opacity: 1 } : { [along]: [0, 0, travel, travel], opacity: [0, 1, 1, 0] }}
-        transition={reduce ? { duration: 0 } : { duration: 1.6, times: [0, 0.12, 0.82, 1], ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.5 }}
+    // the disc starts 8 px in from the wheel's edge; its trail is clipped to the wheel
+    <span aria-hidden data-coach className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl">
+      <span
+        className={cx('absolute flex items-center', vertical ? 'left-1/2 top-[-22px] -ml-[15px] flex-col' : 'left-[-22px] top-1/2 -mt-[15px] flex-row', !reduce && (vertical ? 'coach-y' : 'coach-x'))}
+        style={{ '--coach': `${travel}px`, transform: reduce ? (vertical ? `translateY(${Math.round(travel / 3)}px)` : `translateX(${Math.round(travel / 3)}px)`) : undefined } as CSSProperties}
       >
+        <span className={cx(vertical ? 'h-[30px] w-0.5 bg-gradient-to-b' : 'h-0.5 w-[30px] bg-gradient-to-r', 'from-amber/0 to-amber/80')} />
         <span className="grid size-[30px] place-items-center rounded-full bg-cream/90 shadow-[0_2px_8px_rgba(0,0,0,.5)] ring-2 ring-amber">
           {vertical ? <ArrowDown className="size-4 stroke-[2.6] text-ink" /> : <ArrowRight className="size-4 stroke-[2.6] text-ink" />}
         </span>
-        <span className={cx(vertical ? 'h-[30px] w-0.5 bg-gradient-to-b' : 'h-0.5 w-[30px] bg-gradient-to-r', 'from-amber/0 to-amber/80')} />
-      </motion.span>
+      </span>
     </span>
   );
 }

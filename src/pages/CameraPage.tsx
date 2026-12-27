@@ -556,13 +556,17 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     if (stage !== 'note') {
       setArmed(false);
       setNoteShown(false);
+      return;
     }
+    // the fade-in normally says when it's in view; this makes sure the ✓ arms even if it's interrupted
+    const t = setTimeout(() => setNoteShown(true), 400);
+    return () => clearTimeout(t);
   }, [stage]);
   useEffect(() => {
-    if (!noteShown) return;
+    if (!noteShown || stage !== 'note') return;
     const t = setTimeout(() => setArmed(true), SAVE_ARM_MS);
     return () => clearTimeout(t);
-  }, [noteShown]);
+  }, [noteShown, stage]);
 
   // Focus: the note's region after the shutter (no keyboard popping up); the shutter after Done or Undo.
   const focusShutter = useRef(false);
@@ -574,8 +578,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     }
   }, [stage]);
 
-  /** The shutter is final: everything after this runs in the background. */
-  function begin(b: ImageBitmap, at: number) {
+  /** The shutter is final: everything after this runs in the background. `pre` is the claim taken at the press. */
+  function begin(b: ImageBitmap, at: number, pre?: number) {
     clear(); // a new shot: the last one's message is old news
     if (windOn && woundState) bumpCount(KEYS.winds);
     setWound(false);
@@ -585,7 +589,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setLocation('');
     const offline = !navigator.onLine;
     setOfflineShot(offline);
-    const id = Date.now() + Math.random();
+    const id = pre ?? Date.now() + Math.random();
     const s: Shot = new Shot({
       uid: user!.uid, groupId: roll.groupId, rollId: roll.id, preset: roll.preset, dateStamp: roll.dateStamp, seed: seedFrom(randomRequestId()), capturedAt: at, source: b, offline, encrypt: !!group.settings.e2ee,
       // after Done the shot saves in the background; only the one on screen updates the note screen
@@ -625,9 +629,14 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       }
       return;
     }
-    if (camState === 'live') void shoot();
-    else nativeInput.current?.click();
+    if (camState === 'live') {
+      // one press, one shot: a second tap while this one is being captured does nothing
+      if (firing.current) return;
+      firing.current = true;
+      void shoot().finally(() => (firing.current = false));
+    } else nativeInput.current?.click();
   }
+  const firing = useRef(false);
 
   function onWound() {
     setWound(true);
@@ -645,6 +654,10 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     const track = stream.current?.getVideoTracks()[0];
     if (sound) playShutter();
     vibrate(15);
+    // the counter flips at the press: claim the exposure and let that paint before the capture's heavy work
+    const pre = Date.now() + Math.random();
+    setHeld({ id: pre });
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     if (flash && facing === 'user') {
       setScreenFlash(true);
       await new Promise((r) => setTimeout(r, 180));
@@ -667,7 +680,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setScreenFlash(false);
     setBlink(true);
     setTimeout(() => setBlink(false), reduce ? 0 : 220);
-    begin(await createImageBitmap(c), Date.now());
+    begin(await createImageBitmap(c), Date.now(), pre);
   }
 
   /** Phone-camera fallback (when the in-app camera can't open). Only brand-new shots are accepted. */
@@ -1124,7 +1137,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1, transition: fade }}
                     exit={{ opacity: 0, transition: { duration: 0 } }}
-                    onAnimationComplete={() => setNoteShown(true)}
+                    onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
                     <div className="grid h-full min-w-0 flex-1 place-items-center [container-type:size]">
                       <div className="note-card-land contents">{card(frameShape === 'landscape' ? { width: 'min(100cqw, 133cqh, 360px)' } : { height: 'min(100cqh, 75cqw * 4 / 3)' })}</div>
@@ -1209,7 +1222,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1, transition: fade }}
                     exit={{ opacity: 0, transition: { duration: 0 } }}
-                    onAnimationComplete={() => setNoteShown(true)}
+                    onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
                     {/* the undeveloped frame: no preview, just like film. It shrinks to fit, and goes when there's no room. */}
                     <div className="flex min-h-0 flex-1 items-center justify-center pb-4 [container-type:size]">

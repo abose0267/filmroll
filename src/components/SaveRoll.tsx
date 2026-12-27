@@ -268,9 +268,9 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
 
   return (
     <div className="rounded-[20px] bg-cream px-4 pb-4 pt-3 ring-1 ring-inset ring-line" data-save-roll>
-      <span className="sr-only" role="status" aria-live="polite">{spoken}</span>
       <div className="flex min-h-11 items-center justify-between gap-2">
-        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-ink" aria-hidden>
+        {/* the line is the live region; while counting it's busy, so screen readers hear it at most once a second */}
+        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-ink" role="status" aria-live="polite" aria-busy={st.at === 'getting' && line !== spoken ? true : undefined}>
           {icon}
           <span>{line}</span>
         </p>

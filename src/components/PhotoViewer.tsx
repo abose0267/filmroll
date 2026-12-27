@@ -178,8 +178,8 @@ export default function PhotoViewer({ photos, index, onIndex, onClose, people, c
               {e}{counts[e] ? <span className="font-mono text-xs">{counts[e]}</span> : null}
             </button>
           ))}
-          <button onClick={() => setShowComments(true)} className="ml-auto flex h-10 items-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-semibold">
-            <MessageCircle className="size-5" /> {thread.length || ''}
+          <button onClick={() => setShowComments(true)} aria-label={thread.length ? `Comments, ${thread.length}` : 'Comments'} className="ml-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-semibold">
+            <MessageCircle className="size-5" aria-hidden /> {thread.length || ''}
           </button>
         </div>
       </div>
