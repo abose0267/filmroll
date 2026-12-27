@@ -11,6 +11,12 @@ self.addEventListener('push', (event) => {
   }
   const d = msg.data || msg;
   const link = String(d.link || '/').replace(/^\//, '');
+  // A dot on the home-screen icon while the app is closed (no count: the app sets the real one when opened).
+  try {
+    self.navigator.setAppBadge?.()?.catch?.(() => undefined);
+  } catch {
+    /* not supported */
+  }
   event.waitUntil(
     self.registration.showNotification(d.title || 'FilmRoll', {
       body: d.body || '',

@@ -8,8 +8,10 @@ import { errorMessage } from '@/lib/api';
 import { AlbumCover, ContactSheet, DisposableCamera } from '@/components/film';
 import DevelopReveal from '@/components/DevelopReveal';
 import PhotoViewer from '@/components/PhotoViewer';
+import SaveRoll from '@/components/SaveRoll';
 import { dateRange, markSeen, seen } from '@/lib/format';
-import { developLabel, shotsRemaining } from '@shared/rolls';
+import { shotsRemaining } from '@shared/rolls';
+import { developLine } from '@/lib/develop';
 import { PRESETS } from '@shared/presets';
 
 export default function AlbumPage() {
@@ -57,7 +59,7 @@ export default function AlbumPage() {
       <div className="mx-auto min-h-full max-w-lg">
         <PageHeader back={`/g/${group.id}`} title={roll.name} sub={group.name} />
         <EmptyState art={<DisposableCamera preset={roll.preset} remaining={shotsRemaining(roll)} width={240} />} title={roll.status === 'cancelled' ? 'This roll was cancelled' : roll.status === 'developing' ? 'Developing now…' : 'Still in the camera'} action={<Link to={`/g/${group.id}`}><Button variant="secondary">Back to {group.name}</Button></Link>}>
-          {roll.status === 'cancelled' ? 'No photos were taken on it.' : `${roll.exposuresUsed} of ${roll.capacity} memories captured. ${roll.status === 'active' ? developLabel(roll) + '.' : ''} The photos stay hidden until then.`}
+          {roll.status === 'cancelled' ? 'No photos were taken on it.' : `${roll.exposuresUsed} of ${roll.capacity} memories captured. ${roll.status === 'active' ? developLine(roll, Date.now()) + '.' : ''} The photos stay hidden until then.`}
         </EmptyState>
       </div>
     );
@@ -92,7 +94,12 @@ export default function AlbumPage() {
           ))}
         </div>
         {roll.firstShotAt && <p className="text-center text-sm text-ink-soft">Shot {dateRange(roll.firstShotAt, roll.lastShotAt)}</p>}
-        {photos.length > 0 && canMakeRevealClip() && <ShareReveal roll={roll} groupName={group.name} photos={photos} />}
+        {photos.length > 0 && (
+          <div className="space-y-2">
+            {!pLoading && <SaveRoll gid={group.id} rid={roll.id} groupName={group.name} rollName={roll.name} photos={photos} />}
+            {canMakeRevealClip() && <ShareReveal roll={roll} groupName={group.name} photos={photos} />}
+          </div>
+        )}
 
         {photos.length === 0 && !pLoading ? (
           <EmptyState title="An empty roll" action={<Link to={`/g/${group.id}/new-roll`}><Button>Start a new roll</Button></Link>}>Nobody took a shot this time. That’s okay — load another roll and try again.</EmptyState>

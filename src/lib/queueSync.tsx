@@ -17,8 +17,8 @@ async function groupEncrypts(gid: string): Promise<boolean> {
   return !!(g?.data() as GroupDoc | undefined)?.settings?.e2ee;
 }
 
-export async function syncQueue(uid: string): Promise<{ saved: number; lost: number }> {
-  const out = { saved: 0, lost: 0 };
+export async function syncQueue(uid: string): Promise<{ saved: number; lost: number; left: number }> {
+  const out = { saved: 0, lost: 0, left: 0 };
   if (running || !navigator.onLine) return out;
   running = true;
   try {
@@ -31,14 +31,16 @@ export async function syncQueue(uid: string): Promise<{ saved: number; lost: num
       s.setNote(q.caption, q.location);
       await s.start();
       await s.commit();
+      s.dispose();
       const snap = s.snapshot;
       if (snap.state === 'saved' || /already added/i.test(snap.error ?? '')) {
         await removeQueued(q.id);
         out.saved++;
-      } else if (s.networkFailure || (!snap.lost && s.retryable && q.attempts < 50)) {
+      } else if (s.networkFailure || (!snap.lost && s.retryable)) {
         // still offline-ish, or the server is having a moment: try again later
         const { owner: _owner, ...rest } = q;
         await updateQueued({ ...rest, attempts: q.attempts + 1 });
+        out.left++;
         break;
       } else {
         // the roll filled up or developed meanwhile, or the shot is too old: it can't go anywhere
@@ -57,8 +59,14 @@ export function QueueSync() {
   const toast = useToast();
   useEffect(() => {
     if (!user) return;
-    const run = () =>
-      syncQueue(user.uid).then(({ saved, lost }) => {
+    let again: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const run = (): Promise<void> =>
+      syncQueue(user.uid).then(({ saved, lost, left }) => {
+        // still waiting with a signal (the server was busy): try again soon, not on the next tick
+        clearTimeout(again);
+        tries = left ? tries + 1 : 0;
+        if (left && navigator.onLine) again = setTimeout(run, Math.min(60_000, 5000 * 2 ** (tries - 1)));
         if (saved) toast(saved === 1 ? 'Your offline shot is on the roll now.' : `${saved} offline shots are on the roll now.`);
         if (lost) toast(lost === 1 ? 'A shot taken offline couldn’t be added — the roll had already filled up or developed.' : `${lost} offline shots couldn’t be added — their roll had filled up or developed.`, 'error');
       });
@@ -80,6 +88,7 @@ export function QueueSync() {
       document.removeEventListener('visibilitychange', onVis);
       clearInterval(t);
       clearTimeout(soon);
+      clearTimeout(again);
     };
   }, [user, toast]);
   return null;

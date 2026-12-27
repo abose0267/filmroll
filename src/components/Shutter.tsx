@@ -21,9 +21,9 @@ const REST = { scale: 1 };
  * The shutter's inner disc. The state is in its shape, not just its colour:
  * a dark hollow well until the film is wound, then a solid coral disc that
  * "cocks" with a quick pop. `ringed` is the tab-bar shutter (54 px, with an
- * inner ring); otherwise it's the 64 px full-screen one.
+ * inner ring); otherwise it's the 64 px full-screen one (54 px in the compact landscape shutter).
  */
-export function ShutterFace({ face, ringed }: { face: ShutterFaceKind; ringed?: boolean }) {
+export function ShutterFace({ face, ringed, size = 'lg' }: { face: ShutterFaceKind; ringed?: boolean; size?: 'md' | 'lg' }) {
   const reduce = useReducedMotion();
   const solid = face === 'cocked' || face === 'saveArmed';
   const check = face !== 'hollow' && face !== 'cocked';
@@ -35,7 +35,7 @@ export function ShutterFace({ face, ringed }: { face: ShutterFaceKind; ringed?: 
       transition={{ duration: face === 'saveArmed' ? 0.16 : 0.18 }}
       className={cx(
         'relative grid place-items-center rounded-full',
-        ringed ? 'size-[54px] ring-2 ring-inset' : 'size-16',
+        ringed ? 'size-[54px] ring-2 ring-inset' : size === 'md' ? 'size-[54px]' : 'size-16',
         solid ? 'bg-coral shadow-[inset_0_-4px_0_rgba(0,0,0,0.2)]' : WELL,
         ringed && (solid ? 'ring-cream/80' : 'ring-cream/45'),
       )}

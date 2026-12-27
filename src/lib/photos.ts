@@ -35,14 +35,17 @@ export function photoUrl(gid: string, rid: string, pid: string, v: PhotoVariant,
   return `${photoEndpoint}?${q}`;
 }
 
-export async function fetchPhotoBlob(gid: string, rid: string, pid: string, v: PhotoVariant, download = false): Promise<Blob> {
+/** `signal` stops it before any request it hasn't made yet (and aborts the one in flight). */
+export async function fetchPhotoBlob(gid: string, rid: string, pid: string, v: PhotoVariant, download = false, signal?: AbortSignal): Promise<Blob> {
   const user = auth.currentUser;
   if (!user) throw new Error('Sign in to see photos.');
   const release = await slot();
   try {
     for (let attempt = 0; attempt < 3; attempt++) {
+      signal?.throwIfAborted();
       const token = await user.getIdToken(attempt > 0);
-      const res = await fetch(photoUrl(gid, rid, pid, v, download), { headers: { authorization: `Bearer ${token}` } });
+      signal?.throwIfAborted();
+      const res = await fetch(photoUrl(gid, rid, pid, v, download), { headers: { authorization: `Bearer ${token}` }, signal });
       if (res.ok) {
         const blob = await res.blob();
         // End-to-end encrypted photos are opened here, on the device.

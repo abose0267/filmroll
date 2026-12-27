@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { deniedHint, shortCopy } from './cameraCopy';
+
+describe('shortCopy', () => {
+  it('maps every long line to ≤ 32 characters', () => {
+    for (const t of ['Offline · shots wait on this phone', 'Offline · 3 waiting on this phone', 'You’re in. 18 shots left on this roll.', 'You’re in. 1 shot left on this roll.', 'Saved. No one sees it till it develops.', 'No signal. Kept on this phone for now.', 'Kept on this phone. Uploading soon.', 'Your offline shot is on the roll now.', '2 offline shots are on the roll now.', 'Shot discarded, the exposure is back.', 'A shot didn’t save. Check your signal.', 'Phone storage full. Shot not kept.', 'Develops Jan 5, 8:30 PM · in 7 days']) {
+      expect(shortCopy(t).length, t).toBeLessThanOrEqual(32);
+    }
+    expect(shortCopy('You’re in. 18 shots left on this roll.')).toBe('You’re in. 18 shots left.');
+    expect(shortCopy('Develops Fri 8 PM · in 3 days')).toBe('Develops Fri 8 PM');
+    expect(shortCopy('Wind the film to shoot')).toBe('Wind the film to shoot');
+  });
+});
+
+describe('deniedHint', () => {
+  const safari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+  const desktop = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+  it('picks the platform', () => {
+    expect(deniedHint(safari, false)).toBe('Tap aA › Website Settings › Camera › Allow');
+    expect(deniedHint(safari, true)).toBe('Settings › FilmRoll › Camera');
+    expect(deniedHint(android, false)).toMatch(/icon left of the address/);
+    expect(deniedHint(desktop, false)).toMatch(/icon left of the address/);
+    expect(deniedHint(firefox, false)).toBe('Allow the camera in your browser’s settings');
+  });
+});

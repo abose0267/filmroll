@@ -5,6 +5,7 @@ import { BarChart3, Camera, ChevronRight, Info, LogOut, PlayCircle } from 'lucid
 import { useAuth } from '@/hooks/useAuth';
 import { useMyGroups } from '@/hooks/useData';
 import { RecoveryCodeSection } from '@/components/Encryption';
+import { KEYS, readFlag, writeFlag } from '@/lib/cameraCopy';
 import { Avatar, Button, Field, PageHeader, Sheet, TextArea, TextInput, Toggle, useToast } from '@/components/ui';
 import { db } from '@/lib/firebase';
 import { api, errorMessage } from '@/lib/api';
@@ -38,6 +39,7 @@ export default function ProfilePage() {
   const { user, profile, signOut } = useAuth();
   const { groups } = useMyGroups();
   const toast = useToast();
+  const [leftHand, setLeftHand] = useState(() => readFlag(KEYS.leftHand, false));
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
@@ -162,10 +164,11 @@ export default function ProfilePage() {
         <Section title="Camera">
           <Toggle
             label="Wind the film before each shot"
-            description="Like a real disposable: turn the wheel to unlock the shutter. Off = the shutter is always ready."
+            description="Like a real disposable: turn the wheel to unlock the shutter. Off = the shutter is always ready. Turn off if winding is hard for you."
             checked={profile.windToShoot !== false}
             onChange={(v) => save({ windToShoot: v })}
           />
+          <Toggle label="Wind wheel on the left" description="For your left thumb. The shutter stays in the middle. On this phone only." checked={leftHand} onChange={(v) => { setLeftHand(v); writeFlag(KEYS.leftHand, v); }} />
         </Section>
 
         <Section title="Memories">

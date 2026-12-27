@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react';
-import { Check, ChevronLeft, ChevronRight, ChevronsLeftRight } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, ChevronsLeftRight, ChevronsUpDown } from 'lucide-react';
 import { playAdvance, playTick, vibrate } from '@/lib/sound';
 import { cx } from './ui';
 
@@ -18,8 +18,12 @@ const CHIP = 'pointer-events-none absolute flex h-5 items-center rounded-full fo
  * amber with a hollow "‹ WIND ›" chip; then the glow stops and the chip turns
  * solid "READY". `turn` is set while the phone is held sideways: the chip
  * shrinks to an icon dot that turns to face you.
+ *
+ * For anyone who can't drag: Enter or Space, or an assistive-tech activation (a click with
+ * no pointer movement, as VoiceOver and TalkBack send), winds it fully in one go.
+ * `coach` shows a ghost thumb sliding along it (first use); it never takes a pointer.
  */
-export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, turn }: { wound: boolean; onWound: () => void; onEngage?: () => void; sound: boolean; nudge: number; vertical?: boolean; turn?: CSSProperties }) {
+export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, compact, turn, coach }: { wound: boolean; onWound: () => void; onEngage?: () => void; sound: boolean; nudge: number; vertical?: boolean; compact?: boolean; turn?: CSSProperties; coach?: boolean }) {
   const reduce = useReducedMotion();
   const [travel, setTravel] = useState(wound ? WIND_DISTANCE : 0);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -29,15 +33,20 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
   const done = useRef(wound);
   const [scope, animate] = useAnimate();
   const sideways = !!turn;
+  // a press that came with a pointer (a drag or a tap); a click without one is an assistive activation
+  const pointerAt = useRef(0);
+  const [hideCoach, setHideCoach] = useState(false);
+  const coachBack = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(coachBack.current), []);
 
   // Shake (and glow at full) when someone presses the shutter without winding.
   useEffect(() => {
     if (!nudge) return;
-    if (scope.current) animate(scope.current, { x: [0, -7, 7, -5, 5, 0] }, { duration: reduce ? 0 : 0.4 });
+    if (scope.current && !reduce) animate(scope.current, vertical ? { y: [0, -7, 7, -5, 5, 0] } : { x: [0, -7, 7, -5, 5, 0] }, { duration: 0.4 });
     setFlare(true);
     const t = setTimeout(() => setFlare(false), 300);
     return () => clearTimeout(t);
-  }, [nudge, animate, scope, reduce]);
+  }, [nudge, animate, scope, reduce, vertical]);
 
   // Re-arm when the camera needs winding again.
   useEffect(() => {
@@ -68,6 +77,9 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
     });
   }
 
+  /** Wind it all the way in one go (keyboard, switch access, screen readers). */
+  const windFully = () => advance(WIND_DISTANCE);
+
   const progress = travel / WIND_DISTANCE;
   // ridges slide as the wheel turns
   const offset = travel * 1.6;
@@ -81,12 +93,19 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progress * 100)}
-      aria-valuetext={wound ? 'Wound — ready to shoot' : `${Math.round(progress * 100)}% wound`}
-      className={cx('relative touch-none select-none outline-none', vertical ? 'h-24 w-14' : 'h-14 w-24')}
+      aria-valuetext={wound ? 'Wound, ready' : progress > 0 ? `${Math.round(progress * 100)}% wound` : 'Not wound'}
+      data-wheel
+      className={cx(
+        'relative touch-none select-none rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/80',
+        vertical ? (compact ? 'h-20 w-14' : 'h-24 w-14') : compact ? 'h-12 w-24' : 'h-14 w-24',
+      )}
       animate={!wound && !reduce ? { x: vertical ? 0 : [0, -3, 3, 0], y: vertical ? [0, -3, 3, 0] : 0 } : { x: 0, y: 0 }}
-      transition={!wound && !reduce ? { duration: 0.5, repeat: Infinity, repeatDelay: 1.6 } : undefined}
+      transition={!wound && !reduce ? { duration: 0.5, repeat: Infinity, repeatDelay: 1.6 } : { duration: 0 }}
       onPointerDown={(e) => {
         onEngage?.();
+        pointerAt.current = Date.now();
+        clearTimeout(coachBack.current);
+        setHideCoach(true);
         (e.target as Element).setPointerCapture?.(e.pointerId);
         drag.current = { x: e.clientX, y: e.clientY, moved: false };
         setDragging(true);
@@ -107,15 +126,28 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
         if (drag.current && !drag.current.moved) advance(WIND_DISTANCE / NOTCHES);
         drag.current = null;
         setDragging(false);
+        coachBack.current = setTimeout(() => setHideCoach(false), 1500);
       }}
       onPointerCancel={() => {
         drag.current = null;
         setDragging(false);
+        coachBack.current = setTimeout(() => setHideCoach(false), 1500);
+      }}
+      onClick={() => {
+        // VoiceOver/TalkBack double-tap and switch access send a click with no pointer before it
+        if (Date.now() - pointerAt.current > 800) {
+          onEngage?.();
+          windFully();
+        }
       }}
       onWheel={(e) => advance(Math.abs(e.deltaY) + Math.abs(e.deltaX))}
       onKeyDown={(e) => {
         onEngage?.();
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(e.key)) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          pointerAt.current = Date.now(); // the click that follows a key press isn't a second activation
+          windFully();
+        } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
           e.preventDefault();
           advance(WIND_DISTANCE / NOTCHES);
         }
@@ -133,7 +165,7 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
       )}
       {/* knurled wheel */}
       <div
-        className="absolute inset-0 overflow-hidden rounded-xl ring-1 ring-black/60"
+        className={cx('absolute inset-0 overflow-hidden rounded-xl ring-1', wound ? 'ring-cream/40' : 'ring-black/60')}
         style={{
           backgroundColor: '#1d1b1a',
           backgroundImage: vertical
@@ -150,13 +182,14 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
         <div className={cx('bg-amber', vertical ? 'w-full' : 'h-full')} style={vertical ? { height: `${progress * 100}%` } : { width: `${progress * 100}%` }} />
       </div>
       {/* the chip: hollow WIND → solid READY (the slider's value text says the same to screen readers) */}
-      <span className={cx('pointer-events-none absolute', vertical ? 'right-full top-1/2 mr-2 -translate-y-1/2' : '-top-[26px] left-1/2 -translate-x-1/2')}>
+      {coach && !wound && !hideCoach && <Coach vertical={!!vertical} travel={vertical && compact ? 34 : 50} />}
+      <span className={cx('pointer-events-none absolute left-1/2 -translate-x-1/2', vertical ? 'top-full mt-1.5' : '-top-[26px]')}>
         <AnimatePresence initial={false}>
           <motion.span
             key={wound ? 'ready' : 'wind'}
             className={cx(
               CHIP,
-              vertical ? 'right-0 top-1/2 -translate-y-1/2' : 'left-1/2 top-0 -translate-x-1/2',
+              'left-1/2 top-0 -translate-x-1/2',
               sideways ? 'w-5 justify-center px-0' : wound ? 'px-2' : 'gap-0.5 px-1.5',
               wound ? 'bg-cream text-body' : 'text-amber ring-1 ring-inset ring-amber/80',
             )}
@@ -173,6 +206,10 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
               </>
             ) : wound ? (
               'ready'
+            ) : vertical ? (
+              <>
+                <ChevronsUpDown className="size-3 stroke-[2.5]" />wind
+              </>
             ) : (
               <>
                 <ChevronLeft className="size-3 stroke-[2.5]" />wind<ChevronRight className="size-3 stroke-[2.5]" />
@@ -183,5 +220,26 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, tu
       </span>
     </motion.div>
     </div>
+  );
+}
+
+/** First use: a ghost thumb slides along the wheel the way it winds (still, under reduced motion). */
+function Coach({ vertical, travel }: { vertical: boolean; travel: number }) {
+  const reduce = useReducedMotion();
+  const along = vertical ? 'y' : 'x';
+  return (
+    <span aria-hidden data-coach className="pointer-events-none absolute inset-0 z-10">
+      <motion.span
+        className={cx('absolute flex items-center', vertical ? 'left-1/2 top-2 -ml-[15px] flex-col-reverse' : 'left-2 top-1/2 -mt-[15px] flex-row-reverse')}
+        initial={false}
+        animate={reduce ? { [along]: Math.round(travel / 3), opacity: 1 } : { [along]: [0, 0, travel, travel], opacity: [0, 1, 1, 0] }}
+        transition={reduce ? { duration: 0 } : { duration: 1.6, times: [0, 0.12, 0.82, 1], ease: 'easeInOut', repeat: Infinity, repeatDelay: 0.5 }}
+      >
+        <span className="grid size-[30px] place-items-center rounded-full bg-cream/90 shadow-[0_2px_8px_rgba(0,0,0,.5)] ring-2 ring-amber">
+          {vertical ? <ArrowDown className="size-4 stroke-[2.6] text-ink" /> : <ArrowRight className="size-4 stroke-[2.6] text-ink" />}
+        </span>
+        <span className={cx(vertical ? 'h-[30px] w-0.5 bg-gradient-to-b' : 'h-0.5 w-[30px] bg-gradient-to-r', 'from-amber/0 to-amber/80')} />
+      </motion.span>
+    </span>
   );
 }

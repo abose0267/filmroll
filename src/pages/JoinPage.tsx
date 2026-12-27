@@ -3,10 +3,31 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, FullScreenLoader, useToast } from '@/components/ui';
 import { DisposableCamera } from '@/components/film';
 import { api, errorMessage } from '@/lib/api';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { shotsRemaining } from '@shared/rolls';
+import type { GroupDoc, RollDoc } from '@shared/types';
 import { GROUP_THEMES } from '@shared/constants';
 import { formatInviteCode, normalizeInviteCode } from '@shared/validation';
 
 type Preview = Awaited<ReturnType<typeof api.previewInvite>>;
+
+/**
+ * After joining: straight to the camera with the group's roll loaded when there's one to shoot on
+ * (the first shot is when a friend becomes part of the roll), else to the group page.
+ */
+async function landing(groupId: string): Promise<{ to: string; left?: number }> {
+  try {
+    const g = (await getDoc(doc(db, 'groups', groupId))).data() as GroupDoc | undefined;
+    if (g?.activeRollId) {
+      const r = (await getDoc(doc(db, 'groups', groupId, 'rolls', g.activeRollId))).data() as RollDoc | undefined;
+      if (r?.status === 'active') return { to: `/?g=${groupId}`, left: shotsRemaining(r) };
+    }
+  } catch {
+    /* fall back to the group page */
+  }
+  return { to: `/g/${groupId}` };
+}
 
 export default function JoinPage() {
   const { code: raw = '' } = useParams();
@@ -49,7 +70,18 @@ export default function JoinPage() {
       {preview && (
         <div className="pb-4">
           {preview.alreadyMember ? (
-            <Button size="lg" className="w-full" onClick={() => nav(`/g/${preview.groupId}`, { replace: true })}>You’re already in — open group</Button>
+            <Button
+              size="lg"
+              className="w-full"
+              loading={busy}
+              onClick={async () => {
+                setBusy(true);
+                const l = await landing(preview.groupId);
+                nav(l.to, { replace: true });
+              }}
+            >
+              You’re already in — open group
+            </Button>
           ) : (
             <Button
               size="lg"
@@ -59,8 +91,10 @@ export default function JoinPage() {
                 setBusy(true);
                 try {
                   const r = await api.joinGroup({ code: code! });
-                  toast(`Welcome to ${r.name}!`);
-                  nav(`/g/${r.groupId}`, { replace: true });
+                  const l = await landing(r.groupId);
+                  // on the camera the readout says "You're in"; on the group page the toast welcomes
+                  if (l.left == null) toast(`Welcome to ${r.name}!`);
+                  nav(l.to, { replace: true, state: l.left != null ? { joined: { left: l.left } } : null });
                 } catch (e) {
                   toast(errorMessage(e), 'error');
                 } finally {

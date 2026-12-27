@@ -7,7 +7,8 @@ import { AvatarStack, Button, EmptyState, Field, Segmented, Sheet, Spinner, Text
 import { DisposableCamera, FilmCanister } from '@/components/film';
 import { seen } from '@/lib/format';
 import { GROUP_THEMES } from '@shared/constants';
-import { developLabel, shotsRemaining } from '@shared/rolls';
+import { shotsRemaining } from '@shared/rolls';
+import { developLine } from '@/lib/develop';
 import { normalizeInviteCode } from '@shared/validation';
 import type { GroupDoc, RollDoc } from '@shared/types';
 
@@ -22,8 +23,14 @@ export function themeOf(g: Pick<GroupDoc, 'theme'>) {
   return GROUP_THEMES.find((t) => t.id === g.theme) ?? GROUP_THEMES[0];
 }
 
+/** The theme for cards with text on them: cream on the coral theme is too faint (2.5:1), so its text is ink there. */
+export function cardTheme(g: Pick<GroupDoc, 'theme'>) {
+  const t = themeOf(g);
+  return t.id === 'coral' ? { ...t, fg: '#2b2622' } : t;
+}
+
 function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
-  const t = themeOf(group);
+  const t = cardTheme(group);
   const nav = useNavigate();
   const active = roll && (roll.status === 'active' || roll.status === 'developing');
   return (
@@ -32,7 +39,7 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="truncate font-display text-2xl font-semibold">{group.name}</h2>
-            <p className="text-sm opacity-75">{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
+            <p className="text-sm opacity-[.85]">{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
           </div>
           <AvatarStack people={group.memberPreview.map((m) => ({ uid: m.uid, name: m.name, photoURL: m.photoURL }))} size={28} max={4} />
         </div>
@@ -42,14 +49,14 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 font-semibold leading-snug">{roll.name}</p>
               <p className="font-mono text-sm">{roll.exposuresUsed} / {roll.capacity} memories captured</p>
-              <p className="text-sm opacity-75">{roll.status === 'developing' ? 'Developing now…' : developLabel(roll)}</p>
+              <p className="text-sm opacity-[.85]">{developLine(roll, Date.now())}</p>
             </div>
           </div>
         ) : (
           <p className="mt-4 rounded-2xl bg-black/5 px-4 py-3 text-sm">No roll in the camera. Start one for the group.</p>
         )}
       </Link>
-      <div className="flex gap-2 px-5 pb-5">
+      <div className="flex flex-wrap gap-2 px-5 pb-5">
         {active && roll?.status === 'active' ? (
           <Button size="sm" variant="dark" onClick={() => nav(`/?g=${group.id}`)}>Take a shot</Button>
         ) : (

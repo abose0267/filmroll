@@ -12,6 +12,7 @@ import { randomRequestId } from './format';
 import { PAGE_ID, enqueue, getQueued, isNetworkError, isQuotaError, isRetryable, removeQueued, shotLock, updateQueued, type QueuedShot } from './queue';
 import { sealBlob, sealNote, senderKey } from './e2ee';
 import { SEALED_CONTENT_TYPE } from '@shared/sealed';
+import { MAX_PENDING_PER_USER } from '@shared/constants';
 import type { PresetId } from '@shared/types';
 
 export type ShotState = 'working' | 'uploaded' | 'committing' | 'saved' | 'queued' | 'cancelled' | 'failed';
@@ -40,6 +41,24 @@ function whenOffline(): Promise<void> {
   });
 }
 let persistAsked = false;
+
+/**
+ * The server holds at most MAX_PENDING_PER_USER unfinished exposures per person. Shots taken
+ * faster than they save wait here for a free one instead of being turned away.
+ */
+let reserving = 0;
+const waitingForSlot: (() => void)[] = [];
+function takeSlot(): Promise<void> {
+  if (reserving < MAX_PENDING_PER_USER) {
+    reserving++;
+    return Promise.resolve();
+  }
+  return new Promise((r) => waitingForSlot.push(() => (reserving++, r())));
+}
+function giveSlot() {
+  reserving = Math.max(0, reserving - 1);
+  waitingForSlot.shift()?.();
+}
 
 interface Options {
   uid: string;
@@ -73,6 +92,7 @@ export class Shot {
   private journaled = false;
   private unlock: (() => void) | null = null;
   private processing: Promise<void> | null = null;
+  private journaling: Promise<void> | null = null;
   private reservation: { reservationId: string; uploadPrefix: string } | null = null;
   private processed: ProcessedPhoto | null = null;
   private tasks: UploadTask[] = [];
@@ -96,7 +116,31 @@ export class Shot {
 
   private set(p: Partial<ShotSnapshot>) {
     this.snap = { ...this.snap, ...p };
+    // done with the server's exposure slot: saved, undone, kept on the phone, or lost
+    const s = this.snap;
+    if (this.hasSlot && (s.state === 'saved' || s.state === 'cancelled' || s.state === 'queued' || (s.state === 'failed' && (s.lost || s.storageFull)))) {
+      this.hasSlot = false;
+      giveSlot();
+    }
     this.o.onChange(this.snap);
+  }
+
+  private hasSlot = false;
+  /** Done with this shot here (the queue keeps it, or it failed for good): free its exposure slot. */
+  dispose() {
+    if (!this.hasSlot) return;
+    this.hasSlot = false;
+    giveSlot();
+  }
+  private async slot() {
+    if (this.hasSlot) return;
+    await takeSlot();
+    this.hasSlot = true;
+    if (this.isStopped()) {
+      // undone or kept on the phone while waiting
+      this.hasSlot = false;
+      giveSlot();
+    }
   }
 
   /** Process → reserve → upload. Safe to call again after a failure (resumes). */
@@ -110,7 +154,7 @@ export class Shot {
     this.set({ state: 'working', error: null, network: false });
     const t0 = performance.now();
     // Reserve the exposure while the photo is still being processed (not possible offline).
-    const reserving = this.o.offline ? null : this.reservation ? Promise.resolve(this.reservation) : api.reserveExposure({ groupId: this.o.groupId, rollId: this.o.rollId, requestId: this.requestId });
+    const reserving = this.o.offline ? null : this.reservation ? Promise.resolve(this.reservation) : this.slot().then(() => api.reserveExposure({ groupId: this.o.groupId, rollId: this.o.rollId, requestId: this.requestId }));
     reserving?.catch(() => undefined); // surfaced below
     const keying = this.o.offline || !this.o.encrypt ? null : this.key ? Promise.resolve(this.key) : senderKey(this.o.uid, this.o.groupId, this.o.rollId);
     keying?.catch(() => undefined);
@@ -123,8 +167,15 @@ export class Shot {
       await this.processing;
     }
     // From here on a reload, a closed tab or a crash can't lose the shot: it's in the phone's queue.
-    if (!this.o.queued) await this.journal();
-    if (this.isStopped()) return;
+    if (!this.o.queued) await (this.journaling ??= this.journal());
+    if (this.isStopped()) {
+      // undone meanwhile: give back the exposure the reservation in flight is about to hold
+      if (this.isCancelled() && reserving) {
+        this.reservation = await reserving.catch(() => null);
+        await this.release();
+      }
+      return;
+    }
     if (!reserving) {
       // offline: the shot is ready to be kept on the device when committed
       if (!this.isCancelled()) this.set({ state: 'uploaded', progress: 1 });
@@ -195,6 +246,7 @@ export class Shot {
             .catch(() => held());
         });
       }
+      if (this.isStopped()) return this.release_lock();
       await updateQueued({ ...this.record(), owner: PAGE_ID });
       this.journaled = true;
       // undone (or saved) while the write was in flight
@@ -225,7 +277,7 @@ export class Shot {
 
   /** Before the page goes away: put the latest note in the journal (best effort). */
   persistNote() {
-    if (this.journaled && this.processed && !this.isStopped()) void updateQueued({ ...this.record(), owner: PAGE_ID }).catch(() => undefined);
+    if (this.journaled && this.processed && !this.isStopped()) this.journaling = (this.journaling ?? Promise.resolve()).then(() => (this.journaled && this.processed && !this.isStopped() ? updateQueued({ ...this.record(), owner: PAGE_ID }) : undefined)).catch(() => undefined);
   }
 
   private fail(e: unknown) {
@@ -272,7 +324,7 @@ export class Shot {
    * or a server hiccup that outlasts a couple of retries, both end up in the queue, which retries by itself.
    */
   async commitOrKeep(): Promise<void> {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) {
         await sleep(1500 * attempt);
         this.retry();
@@ -283,7 +335,11 @@ export class Shot {
       if (this.networkFailure) break;
       if (!this.lastErr || !isRetryable(this.lastErr.code, this.lastErr.message)) break;
     }
-    if (this.snap.state === 'failed' && !this.snap.lost && !this.snap.storageFull) await this.toQueue();
+    try {
+      if (this.snap.state === 'failed' && !this.snap.lost && !this.snap.storageFull) await this.toQueue();
+    } finally {
+      if (this.snap.state === 'failed') this.dispose();
+    }
   }
 
   /** Finalize the exposure (waits for the upload). Idempotent. */
@@ -358,6 +414,8 @@ export class Shot {
 
   /** Keep the processed shot on this device; it uploads when the connection is back. */
   async toQueue(): Promise<void> {
+    // the journal entry is written first, so this write (without an owner) always lands last
+    await this.journaling;
     if (!this.processed || this.isStopped()) return;
     this.tasks.forEach((t) => t.cancel());
     try {

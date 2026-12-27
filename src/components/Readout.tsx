@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { AlertCircle, WifiOff } from 'lucide-react';
+import { AlertCircle, Clock3, WifiOff } from 'lucide-react';
+import { shortCopy } from '@/lib/cameraCopy';
 import { cx } from './ui';
 
 /** What the camera says when nothing has just happened. */
 export interface ReadoutRest {
   text: string;
-  kind: 'wind' | 'offline' | 'uploading';
+  kind: 'wind' | 'coach' | 'offline' | 'uploading' | 'clock';
 }
 
 interface ReadoutEvent {
@@ -43,36 +44,100 @@ export function useReadout() {
 }
 
 /**
- * The camera's one status line, like the LCD on a camera body. It keeps its
- * height when empty so the viewfinder never moves. `pulse` flashes it once
- * (shutter pressed before winding).
+ * What screen readers hear on the camera: one polite line per action (wind, shutter, save,
+ * undo, connection), so the readout's resting text (the develop clock) never announces itself.
  */
-export function Readout({ event, rest, pulse, className }: { event: ReadoutEvent | null; rest: ReadoutRest | null; pulse: number; className?: string }) {
+export function useAnnouncer() {
+  const [text, setText] = useState('');
+  const t = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const announce = useCallback((s: string) => {
+    clearTimeout(t.current);
+    // clear first, so the same words said twice are heard twice
+    setText('');
+    t.current = setTimeout(() => setText(s), 30);
+  }, []);
+  useEffect(() => () => clearTimeout(t.current), []);
+  const node = (
+    <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-announcer>
+      {text}
+    </div>
+  );
+  return { announce, node };
+}
+
+let measurer: CanvasRenderingContext2D | null = null;
+/** Does the line fit? Measured in the readout's own font; the glyph, gap and padding take 38 px at 12 px text. */
+function fits(text: string, room: { w: number; f: number; font: string; ls: number }) {
+  measurer ??= document.createElement('canvas').getContext('2d');
+  let w = text.length * room.f * 0.62;
+  if (measurer) {
+    measurer.font = room.font;
+    w = measurer.measureText(text).width + text.length * room.ls;
+  }
+  return w + (38 * room.f) / 12 <= room.w;
+}
+
+/**
+ * The camera's one status line, like the LCD on a camera body. It keeps its
+ * height when empty (and draws nothing then) so the viewfinder never moves.
+ * `pulse` flashes it once (shutter pressed before winding). When the long line
+ * doesn't fit, the short form shows; past that it truncates, full text in `title`.
+ */
+export function Readout({ event, rest, pulse, className, style }: { event: ReadoutEvent | null; rest: ReadoutRest | null; pulse: number; className?: string; style?: React.CSSProperties }) {
   const reduce = useReducedMotion();
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ w: number; f: number; font: string; ls: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const f = parseFloat(cs.fontSize) || 12;
+      setRoom({ w: el.clientWidth, f, font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, ls: parseFloat(cs.letterSpacing) || 0 });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    // the web font arriving changes the widths
+    void document.fonts?.ready.then(measure);
+    return () => ro.disconnect();
+  }, []);
   const error = event?.tone === 'error';
-  const line = event ? { key: `e${event.id}`, text: event.text } : rest ? { key: `r${rest.text}`, text: rest.text } : null;
+  const full = event ? event.text : rest?.text ?? null;
+  const shown = full && room && !fits(full, room) ? shortCopy(full) : full;
+  // the clock keeps one key, so a tick changes the words without replaying the slide
+  const line = full ? { key: event ? `e${event.id}` : rest!.kind === 'clock' ? 'rclock' : `r${rest!.text}`, text: shown! } : null;
   const glyph = error ? (
-    <AlertCircle className="size-3.5 shrink-0" />
+    <AlertCircle className="size-3.5 shrink-0" aria-hidden />
   ) : event ? (
     <span className="size-1.5 shrink-0 rounded-full bg-amber" />
   ) : rest?.kind === 'offline' ? (
-    <WifiOff className="size-3.5 shrink-0 text-amber" />
+    <WifiOff className="size-3.5 shrink-0 text-amber" aria-hidden />
+  ) : rest?.kind === 'clock' ? (
+    <Clock3 className="size-3.5 shrink-0 text-amber" aria-hidden />
   ) : rest?.kind === 'uploading' ? (
-    <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-amber" />
+    <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-amber motion-reduce:animate-none" />
   ) : (
     <span className="size-1.5 shrink-0 rounded-full ring-1 ring-amber" />
   );
   return (
     <div
+      ref={box}
+      // errors speak for themselves; everything else is announced once per action by the camera's announcer
       role={error ? 'alert' : 'status'}
-      aria-live={error ? 'assertive' : 'polite'}
+      aria-live={error ? 'assertive' : 'off'}
       aria-atomic="true"
+      title={full && shown !== full ? full : undefined}
+      aria-label={full && shown !== full ? full : undefined}
+      data-readout
       className={cx(
-        'relative flex h-7 shrink-0 items-center overflow-hidden rounded-lg px-3 font-mono text-[12px] leading-none tracking-[0.02em] whitespace-nowrap',
-        line ? 'bg-[#1a1816] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)] ring-1 ring-inset' : 'bg-black/20 shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]',
-        error ? 'text-[#f2a08f] ring-[#f2a08f]/40' : event ? 'text-cream/85 ring-white/5' : rest?.kind === 'wind' ? 'text-amber ring-white/5' : 'text-cream/85 ring-white/5',
+        className?.includes('absolute') ? '' : 'relative',
+        'flex h-7 shrink-0 items-center overflow-hidden rounded-lg px-3 font-mono text-[0.75rem] leading-none tracking-[0.02em] whitespace-nowrap',
+        line ? 'bg-[#1a1816] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)] ring-1 ring-inset' : 'bg-transparent shadow-none ring-0',
+        error ? 'text-[#f2a08f] ring-[#f2a08f]/40' : event ? 'text-cream/85 ring-white/5' : rest?.kind === 'wind' || rest?.kind === 'coach' || rest?.kind === 'clock' ? 'text-amber ring-white/5' : 'text-cream/85 ring-white/5',
         className,
       )}
+      style={style}
     >
       {pulse > 0 && <motion.span key={pulse} aria-hidden className="pointer-events-none absolute inset-0 bg-amber/20" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 0.3 }} />}
       <AnimatePresence mode="popLayout" initial={false}>
@@ -81,7 +146,7 @@ export function Readout({ event, rest, pulse, className }: { event: ReadoutEvent
             key={line.key}
             className="flex min-w-0 items-center gap-2"
             initial={reduce ? { opacity: 0 } : { y: 6, opacity: 0 }}
-            animate={{ y: 0, opacity: 1, transition: { duration: 0.16, ease: 'easeOut' } }}
+            animate={{ y: 0, opacity: 1, transition: { duration: reduce ? 0.12 : 0.16, ease: 'easeOut' } }}
             exit={{ opacity: 0, transition: { duration: 0.1 } }}
           >
             {glyph}

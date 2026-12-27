@@ -4,9 +4,10 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/hooks/useAuth';
 import { db } from '@/lib/firebase';
 import { markSeen, seen } from '@/lib/format';
-import { Bell, UsersRound, WifiOff } from 'lucide-react';
+import { Bell, UsersRound, WifiOff, X } from 'lucide-react';
 import { useNotifications, useOnline } from '@/hooks/useData';
 import { Avatar, cx, useToastsSunk } from './ui';
+import { useViewportLandscape } from '@/lib/orientation';
 import { ShutterFace, type ShutterFaceKind } from './Shutter';
 
 /**
@@ -21,16 +22,33 @@ export interface NavShutter {
   /** save: still arming (a ring sweeps round; taps are ignored). */
   arming?: boolean;
   label: string;
+  /** shutter: nothing left to shoot (end of roll, roll developed): it ignores taps. */
+  inert?: boolean;
   fire: () => void;
 }
 const ShutterCtx = createContext<(s: NavShutter | null) => void>(() => undefined);
+/** True while the first-run tutorial is on screen (the camera's coach waits for it). */
+const TutorialCtx = createContext(false);
+export const useTutorialOpen = () => useContext(TutorialCtx);
+
+/** Unread Activity, for the tab bar's badge, the landscape rail and the home-screen icon. */
+function useUnread() {
+  const { data: notes } = useNotifications();
+  return notes.filter((n) => !n.read).length;
+}
+
+function Badge({ n, dark }: { n: number; dark?: boolean }) {
+  if (!n) return null;
+  // cream on the dark bar; ink on coral on the light one (cream on coral was too faint)
+  return <span className={cx('absolute -right-2.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[12px] font-bold leading-5', dark ? 'bg-cream text-body' : 'bg-coral text-ink')}>{n > 9 ? '9+' : n}</span>;
+}
 
 export function useNavShutter(s: NavShutter | null) {
   const set = useContext(ShutterCtx);
-  const { kind, ready, arming, label, fire } = s ?? {};
+  const { kind, ready, arming, label, inert, fire } = s ?? {};
   useEffect(() => {
-    set(fire ? { kind: kind ?? 'shutter', ready: !!ready, arming, label: label ?? 'Take photo', fire } : null);
-  }, [set, kind, ready, arming, label, fire]);
+    set(fire ? { kind: kind ?? 'shutter', ready: !!ready, arming, label: label ?? 'Take photo', inert, fire } : null);
+  }, [set, kind, ready, arming, label, inert, fire]);
   useEffect(() => () => set(null), [set]);
 }
 
@@ -44,7 +62,7 @@ function Tab({ to, label, icon, badge, dark }: { to: string; label: string; icon
     >
       <span className="relative">
         {icon}
-        {!!badge && <span className="absolute -right-2.5 -top-1.5 grid min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[10px] font-bold leading-[18px] text-cream">{badge > 9 ? '9+' : badge}</span>}
+        <Badge n={badge ?? 0} dark={dark} />
       </span>
       {label}
     </NavLink>
@@ -62,8 +80,9 @@ function CameraTab({ shutter, onHome, dark }: { shutter: NavShutter | null; onHo
           type="button"
           onClick={shutter.fire}
           aria-label={shutter.label}
-          aria-disabled={save && !shutter.ready ? true : undefined}
-          className="grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 ring-body transition-transform active:scale-90 aria-disabled:active:scale-100"
+          aria-disabled={(save && !shutter.ready) || shutter.inert ? true : undefined}
+          data-shutter
+          className="grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 ring-body transition-transform active:scale-90 aria-disabled:active:scale-100 motion-reduce:active:scale-100"
         >
           <ShutterFace face={face} ringed />
         </button>
@@ -86,9 +105,11 @@ export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
   const onHome = loc.pathname === '/';
   // dark whenever the home camera is up (it takes over toasts), also in landscape where it keeps its own shutter
   const cameraUp = useToastsSunk();
+  const landscape = useViewportLandscape();
   const dark = onHome && (!!shutter || cameraUp);
-  const { data: notes } = useNotifications();
-  const unread = notes.filter((n) => !n.read).length;
+  const unread = useUnread();
+  // the landscape camera has its own rail at the side (and only one shutter)
+  if (onHome && cameraUp && landscape) return null;
   return (
     <nav
       aria-label="Main"
@@ -100,6 +121,40 @@ export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
         <CameraTab shutter={shutter} onHome={onHome} dark={dark} />
         <Tab to="/notifications" label="Activity" icon={<Bell className="size-[22px]" />} badge={unread} dark={dark} />
       </div>
+    </nav>
+  );
+}
+
+/**
+ * The landscape camera's navigation: a slim rail at the edge, so the viewfinder gets the
+ * height and there's only one shutter (under the thumb on the other side). On `/camera`
+ * it holds only the ✕.
+ */
+export function CameraRail({ side, onClose }: { side: 'left' | 'right'; onClose?: () => void }) {
+  const unread = useUnread();
+  const item = 'flex size-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.75rem] font-semibold active:bg-white/10';
+  return (
+    <nav aria-label={onClose ? 'Camera' : 'Main'} className={cx('absolute inset-y-0 z-10 flex w-16 flex-col items-center gap-2 bg-body py-3', side === 'left' ? 'left-0 border-r' : 'right-0 border-l', 'border-white/5')}>
+      {onClose ? (
+        <button type="button" onClick={onClose} aria-label="Close camera" className="grid size-11 place-items-center rounded-full text-cream active:bg-white/10">
+          <X className="size-6" />
+        </button>
+      ) : (
+        <>
+          <NavLink to="/groups" className={({ isActive }) => cx(item, isActive ? 'text-cream' : 'text-cream/65')}>
+            <UsersRound className="size-[22px]" />
+            Groups
+          </NavLink>
+          <NavLink to="/notifications" className={({ isActive }) => cx(item, isActive ? 'text-cream' : 'text-cream/65')} aria-label={unread ? `Activity, ${unread} new` : 'Activity'}>
+            <span className="relative">
+              <Bell className="size-[22px]" />
+              <Badge n={unread} dark />
+            </span>
+            Activity
+          </NavLink>
+          <ProfileButton className="mt-auto" />
+        </>
+      )}
     </nav>
   );
 }
@@ -129,16 +184,22 @@ export function OfflineBanner() {
 const Tutorial = lazy(() => import('./Tutorial'));
 
 /** The tutorial shows once per account, right after onboarding. */
-function FirstRunTutorial() {
+function useTutorialShown() {
   const { user, profile } = useAuth();
   const [dismissed, setDismissed] = useState(false);
   // Also remembered on this device, so it can't pop back up while the server write is in flight.
-  if (!user || !profile?.onboarded || profile.tutorialDone || dismissed || seen(`tutorial:${user.uid}`)) return null;
+  const shown = !!user && !!profile?.onboarded && !profile.tutorialDone && !dismissed && !seen(`tutorial:${user.uid}`);
+  return { shown, dismiss: () => setDismissed(true) };
+}
+
+function FirstRunTutorial({ shown, dismiss }: { shown: boolean; dismiss: () => void }) {
+  const { user } = useAuth();
+  if (!shown || !user) return null;
   return (
     <Suspense fallback={null}>
       <Tutorial
         onDone={() => {
-          setDismissed(true);
+          dismiss();
           markSeen(`tutorial:${user.uid}`);
           void updateDoc(doc(db, 'users', user.uid), { tutorialDone: true }).catch(() => undefined);
         }}
@@ -147,18 +208,37 @@ function FirstRunTutorial() {
   );
 }
 
+/** The home-screen icon shows the unread Activity count (where the platform supports it; it never asks). */
+function AppBadge() {
+  const unread = useUnread();
+  useEffect(() => {
+    const n = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    try {
+      if (unread > 0) void n.setAppBadge?.(unread)?.catch(() => undefined);
+      else void n.clearAppBadge?.()?.catch(() => undefined);
+    } catch {
+      /* not supported */
+    }
+  }, [unread]);
+  return null;
+}
+
 export default function AppShell() {
   const loc = useLocation();
   const [shutter, setShutter] = useState<NavShutter | null>(null);
+  const tutorial = useTutorialShown();
   return (
     <ShutterCtx.Provider value={setShutter}>
-      <div className="mx-auto min-h-full max-w-lg pb-nav">
-        <div key={loc.pathname.split('/').slice(0, 3).join('/')}>
-          <Outlet />
+      <TutorialCtx.Provider value={tutorial.shown}>
+        <div className="mx-auto min-h-full max-w-lg pb-nav">
+          <div key={loc.pathname.split('/').slice(0, 3).join('/')}>
+            <Outlet />
+          </div>
+          <BottomNav shutter={shutter} />
+          <FirstRunTutorial {...tutorial} />
+          <AppBadge />
         </div>
-        <BottomNav shutter={shutter} />
-        <FirstRunTutorial />
-      </div>
+      </TutorialCtx.Provider>
     </ShutterCtx.Provider>
   );
 }

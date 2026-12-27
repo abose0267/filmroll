@@ -82,7 +82,9 @@ body {
 .no-scrollbar { scrollbar-width: none; }
 
 button, a, [role='button'] { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--color-coral); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--color-coral-deep); outline-offset: 2px; border-radius: 6px; }
+/* On the dark camera the focus ring is cream (coral means the shutter, and cream reads 9:1 on the body). */
+main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
@@ -96,3 +98,59 @@ button, a, [role='button'] { touch-action: manipulation; }
   .note-card { display: none; }
   .note-frame-no { display: inline; }
 }
+
+/* ---------- camera stage geometry ----------
+   The readout and the viewfinder are placed from the same numbers (computed once on .cam-geo
+   from the stage's own size), so neither moves between the camera, note and end-of-roll stages,
+   whatever the readout says. Registered so the container units resolve here, not where used. */
+@property --vf-w { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --vf-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --vf-x { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --ro-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --vf-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --g-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --ctl { syntax: '<length>'; inherits: true; initial-value: 88px; }
+
+/* Portrait: the stage sits between the top bar and the bottom (tab bar or screen edge).
+   --ctl is the control row under the viewfinder; --chip keeps room for the WIND chip above the wheel. */
+.cam-body { container-type: size; }
+.cam-geo {
+  --ctl: 88px;
+  --chip: 34px;
+  --side: 40px;
+  --st-h: calc(100cqh - var(--ctl));
+  --vf-w: min(100cqw - var(--side), (var(--st-h) - 4px - 1.75rem - 8px - var(--chip)) * 0.75, 28rem);
+  --vf-h: calc(var(--vf-w) * 4 / 3);
+  --ro-top: max(4px, (var(--st-h) - var(--chip) - 1.75rem - 8px - var(--vf-h)) / 2);
+  --vf-top: calc(var(--ro-top) + 1.75rem + 8px);
+}
+.cam-geo.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); }
+/* Short phones (320×568): a slimmer control row with the chip inside it, a full-width readout. */
+.cam-geo.cam-compact { --ctl: 82px; --chip: 6px; --side: 32px; }
+.cam-geo.cam-compact.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); }
+
+/* Landscape: the region between the rail and the control column. Title row, readout, then the
+   4:3 viewfinder, centred as one group. On tablets and computers the control column sits 24 px
+   to the right of the viewfinder and the whole group is centred (--shift). */
+.cam-land { container-type: size; }
+.cam-land-geo {
+  --head: calc(2.75rem + 4px + 1.75rem + 8px);
+  --room-w: calc(100cqw - 32px);
+  --vf-h: min(100cqh - var(--head) - 16px, var(--room-w) * 0.75, 640px);
+  --vf-w: calc(var(--vf-h) * 4 / 3);
+  --vf-x: calc((100cqw - var(--vf-w)) / 2);
+  --g-top: max(8px, (100cqh - var(--vf-h) - var(--head)) / 2);
+  --vf-top: calc(var(--g-top) + var(--head));
+}
+.cam-land-geo.cam-land-big {
+  --room-w: calc(100cqw - 48px - 24px - var(--ctl-w));
+  --vf-x: calc((100cqw - var(--vf-w) - 24px - var(--ctl-w)) / 2);
+}
+
+/* Landscape note: the card goes when its cell is too narrow (the status line shows the frame number). */
+.note-card-land { display: contents; }
+@container (max-width: 119px) {
+  .note-card-land .note-card { display: none; }
+}
+
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }

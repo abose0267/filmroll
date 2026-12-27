@@ -31,7 +31,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       className={cx(
         'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100',
-        size === 'sm' && 'h-9 px-4 text-sm',
+        size === 'sm' && 'h-11 px-4 text-sm',
         size === 'md' && 'h-12 px-5 text-[15px]',
         size === 'lg' && 'h-14 px-6 text-base',
         VARIANTS[variant],
@@ -287,7 +287,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       <SinkCtx.Provider value={sinkValue}>{children}</SinkCtx.Provider>
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center gap-2 px-4 pt-safe" aria-live="polite">
+      {/* while a screen takes the toasts, the stack isn't drawn at all: a toast moving into the readout leaves at once, with no exit animation */}
+      {!sunk && <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center gap-2 px-4 pt-safe" aria-live="polite">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
@@ -301,7 +302,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </motion.div>
           ))}
         </AnimatePresence>
-      </div>
+      </div>}
     </ToastCtx.Provider>
   );
 }

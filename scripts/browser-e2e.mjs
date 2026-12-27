@@ -27,20 +27,31 @@ const errors = [];
 const pages = [];
 
 const SKIP_INSTALL = () => localStorage.setItem('filmroll:install-skip', '1');
+// home-screen badge calls, recorded (F27)
+const RECORD_BADGE = () => {
+  window.__badge = [];
+  navigator.setAppBadge = (n) => (window.__badge.push(n ?? 'dot'), Promise.resolve());
+  navigator.clearAppBadge = () => (window.__badge.push(0), Promise.resolve());
+};
 
 async function newUser(name, opts = {}, { install = false } = {}) {
   const ctx = await browser.newContext({ ...phone, permissions: ['camera'], ...opts });
   // Phones are asked to install first; only Alice goes through that screen.
   if (!install) await ctx.addInitScript(SKIP_INSTALL);
+  await ctx.addInitScript(RECORD_BADGE);
   const page = await ctx.newPage();
   pages.push([name, page]);
   page.on('pageerror', (e) => errors.push(`[${name}] pageerror ${e.message}`));
+  // which request failed, when a console error only says "Failed to load resource"
+  page.on('response', async (r) => r.status() >= 429 && r.status() !== 503 && console.log(`    (${name}: HTTP ${r.status()} ${r.url().split('?')[0].slice(-40)} ${(await r.text().catch(() => '')).slice(0, 120)})`));
   page.on('console', (m) => {
     if (m.type() === 'error' && !/favicon|Download the React DevTools|net::ERR|status of 40[13]/i.test(m.text())) errors.push(`[${name}] ${m.text().slice(0, 200)}`);
   });
   return { ctx, page, name };
 }
 const shot = (p, n) => p.screenshot({ path: `${SHOTS}/${n}.png` });
+/** The camera's readout (its text can be a short form on narrow screens; the announcer is separate). */
+const readout = (p) => p.locator('[data-readout]');
 
 async function signUp({ page, name }) {
   await page.goto(BASE + '/');
@@ -107,7 +118,8 @@ async function wind(page) {
 async function noteAndDone(page, caption) {
   await page.getByLabel('Caption').fill(caption);
   await page.getByRole('button', { name: 'Done' }).click();
-  await page.getByRole('button', { name: /^Take photo/ }).or(page.getByText('That’s the whole roll!')).waitFor({ timeout: 30000 });
+  // .first(): the camera stage fades out over 0.2 s, so both can be on screen for a moment
+  await page.getByRole('button', { name: /^Take photo/ }).or(page.getByText('That’s the whole roll!')).first().waitFor({ timeout: 30000 });
 }
 
 /** Wait until no shots are still saving in the background (counter's "saving" mark gone). */
@@ -210,17 +222,23 @@ try {
     return v && v.videoWidth > 0 && !v.classList.contains('opacity-0');
   }, null, { timeout: 15000 });
   await shot(alice.page, '06-camera-unwound');
+  // first use on this phone: a coach on the wheel and one line that says what to do
+  await readout(alice.page).getByText('Drag the wheel to wind the film').waitFor();
+  log(await alice.page.locator('[data-coach]').isVisible(), 'first run: the coach shows on the wheel');
   // the shutter won't fire until the film is wound
   await alice.page.getByRole('button', { name: /^Take photo/ }).click();
-  await alice.page.getByRole('status').getByText('Wind the film to shoot').waitFor();
+  await alice.page.waitForTimeout(300);
   log(!(await alice.page.getByLabel('Caption').isVisible()), 'shutter refuses to fire before winding');
   await wind(alice.page);
+  log((await alice.page.locator('[data-coach]').count()) === 0, 'the coach goes once the film is wound');
+  await readout(alice.page).getByText('Develops when full · 12 to go').waitFor();
+  log(true, 'wound: the readout rests on the develop clock');
   await shot(alice.page, '06b-camera-wound');
 
   // undo inside the window gives the exposure back and keeps the film wound
   await alice.page.getByRole('button', { name: /^Take photo/ }).click();
   await alice.page.getByRole('button', { name: /^Undo/ }).click();
-  await alice.page.getByText('Shot discarded').waitFor();
+  await readout(alice.page).getByText(/discarded/i).waitFor();
   const undone = await Promise.all([alice.page.getByText('ready', { exact: true }).waitFor({ timeout: 5000 }), alice.page.getByLabel('12 exposures left').waitFor({ timeout: 5000 })]).then(() => true, () => false);
   log(undone, 'undo discards the shot, keeps 12 left and the film wound');
   await alice.page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.classList.contains('opacity-0'); }, null, { timeout: 15000 });
@@ -240,7 +258,7 @@ try {
   // offline: the shot waits on the phone and uploads by itself when the connection returns
   console.log('Offline shot');
   await alice.ctx.setOffline(true);
-  await alice.page.getByText('Offline · shots wait on this phone').waitFor();
+  await readout(alice.page).getByText(/^Offline · shots wait on (this )?phone$/).waitFor();
   await wind(alice.page);
   await alice.page.getByRole('button', { name: /^Take photo/ }).click();
   await alice.page.getByText('Kept on this phone · uploads later').waitFor();
@@ -250,7 +268,7 @@ try {
   await shot(alice.page, '08c-offline-waiting');
   await alice.ctx.setOffline(false);
   await alice.page.getByText(/waiting (on this phone|shot)/).first().waitFor({ state: 'detached', timeout: 60000 });
-  await alice.page.getByText(/offline shot is on the roll now/).waitFor({ timeout: 10000 });
+  await readout(alice.page).getByText(/ffline shot is on the roll/).waitFor({ timeout: 10000 });
   log(true, 'back online: the waiting shot uploaded by itself');
 
   for (let i = 1; i < 5; i++) await shootFile(alice.page, photos[i], `Alice frame ${i + 2}`);
@@ -325,6 +343,39 @@ try {
   const { statSync } = await import('node:fs');
   const size = statSync(clipPath).size;
   log(size > 50_000 && /\.(mp4|webm)$/.test(clipPath), `reveal clip made on the device (${dl.suggestedFilename()}, ${Math.round(size / 1024)} KB)`);
+
+  console.log('Save the whole roll (F24)');
+  await bob.page.keyboard.press('Escape');
+  await bob.page.waitForTimeout(400);
+  // no share sheet (a computer): one ZIP of every original, decrypted on the device
+  const [zdl] = await Promise.all([bob.page.waitForEvent('download', { timeout: 60000 }), bob.page.getByRole('button', { name: 'Save all 12' }).click()]);
+  const zipPath = `${SHOTS}/roll.zip`;
+  await zdl.saveAs(zipPath);
+  const zipBuf = (await import('node:fs')).readFileSync(zipPath);
+  const entries = [];
+  for (let p = zipBuf.length - 22, n = zipBuf.readUInt16LE(p + 10), c = zipBuf.readUInt32LE(p + 16), i = 0; i < n; i++) {
+    const size = zipBuf.readUInt32LE(c + 20), nlen = zipBuf.readUInt16LE(c + 28), off = zipBuf.readUInt32LE(c + 42);
+    const name = zipBuf.subarray(c + 46, c + 46 + nlen).toString();
+    const data = zipBuf.subarray(off + 30 + zipBuf.readUInt16LE(off + 26), off + 30 + zipBuf.readUInt16LE(off + 26) + size);
+    entries.push({ name, jpeg: data[0] === 0xff && data[1] === 0xd8, size });
+    c += 46 + nlen;
+  }
+  log(/^filmroll-the-crew-october-memories\.zip$/.test(zdl.suggestedFilename()), `zip named by group and roll (${zdl.suggestedFilename()})`);
+  log(entries.length === 12 && entries.every((e) => /^\d{2}-\d{4}-\d{2}-\d{2}\.jpg$/.test(e.name) && e.jpeg && e.size > 1000), `the zip holds 12 decrypted JPEG originals named by frame and date (${entries.length}, first ${entries[0]?.name})`);
+  await bob.page.getByText('Saved 12 photos to your downloads.').waitFor();
+  // a phone with a share sheet: batches of 10, one tap each
+  await bob.page.evaluate(() => {
+    window.__shares = [];
+    navigator.canShare = () => true;
+    navigator.share = async (d) => { window.__shares.push(await Promise.all(d.files.map(async (f) => { const b = new Uint8Array(await f.slice(0, 2).arrayBuffer()); return b[0] === 0xff && b[1] === 0xd8; }))); };
+  });
+  await bob.page.getByRole('button', { name: 'Save all 12' }).click();
+  await bob.page.getByRole('button', { name: 'Save 10 photos' }).click();
+  await bob.page.getByRole('button', { name: 'Save the last 2' }).click();
+  await bob.page.getByText('All 12 are on your phone.').waitFor();
+  const shares = await bob.page.evaluate(() => window.__shares);
+  log(shares.length === 2 && shares[0].length === 10 && shares[1].length === 2 && shares.flat().every(Boolean), `phone: two share sheets of 10 and 2 JPEGs (${shares.map((x) => x.length).join(', ')})`);
+  await shot(bob.page, '13c-saved-all');
   await bob.page.waitForTimeout(500);
   await bob.page.mouse.wheel(0, -3000);
   await bob.page.getByRole('button', { name: /Open frame 1:/ }).click();
@@ -393,6 +444,9 @@ try {
   await alice.page.getByText(/commented on your photo/).waitFor({ timeout: 10000 });
   await shot(alice.page, '17-notifications');
   log(true, 'developed + comment notifications delivered');
+  await alice.page.waitForTimeout(1500);
+  const badge = await alice.page.evaluate(() => window.__badge);
+  log(badge.some((n) => typeof n === 'number' && n > 0) && badge.at(-1) === 0, `home-screen badge shows unread Activity and clears when it's read (${badge.join(',')})`);
   await alice.page.goto(BASE + '/albums');
   await alice.page.getByText('October Memories').first().waitFor();
   await shot(alice.page, '18-albums');
@@ -470,6 +524,171 @@ try {
   await cp.getByRole('button', { name: 'Open the album' }).click();
   await cp.getByRole('heading', { name: 'Contact sheet' }).waitFor();
   log(true, 'reduced-motion reveal is a simple card');
+  await calm.close();
+
+  console.log('Round 2: never lose a shot (QA1-01, QA1-02)');
+  const dana = await newUser('Dana');
+  const danaEmail = await signUp(dana);
+  const FS = `${FIRESTORE}/v1/projects/demo-filmroll/databases/(default)/documents`;
+  const rollOf = async (g) => dana.page.evaluate(async ([fs, g]) => {
+    const H = { Authorization: 'Bearer owner' };
+    const grp = await fetch(`${fs}/groups/${g}`, { headers: H }).then((x) => x.json());
+    const r = grp.fields.activeRollId?.stringValue;
+    const roll = await fetch(`${fs}/groups/${g}/rolls/${r}`, { headers: H }).then((x) => x.json());
+    return { rid: r, used: +roll.fields.exposuresUsed.integerValue, status: roll.fields.status.stringValue };
+  }, [FS, g]);
+  const until = async (fn, ms = 20000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v || Date.now() - t > ms) return v; await new Promise((r) => setTimeout(r, 400)); } };
+  await dana.page.goto(BASE + '/g/new');
+  await dana.page.getByLabel('Group name').fill('Lake Weekend');
+  await dana.page.getByRole('button', { name: 'Create group' }).click();
+  await dana.page.waitForURL(/\/g\/[^/]+\?invite=1/);
+  const gid3 = new URL(dana.page.url()).pathname.split('/')[2];
+  // the invite QR is made on the phone and holds exactly the link
+  const qr = dana.page.getByRole('img', { name: 'QR code for the invite link' });
+  await qr.waitFor();
+  const shownLink = (await dana.page.locator('p.truncate.text-xs').first().textContent()).trim();
+  log((await qr.getAttribute('data-qr')) === shownLink && (await qr.boundingBox()).width >= 200, `invite sheet shows a QR code of the invite link (${shownLink.replace(BASE, '')})`);
+  await shot(dana.page, '24-invite-qr');
+  const code3 = (await dana.page.locator('p.font-mono.text-3xl').textContent()).trim();
+  await dana.page.getByRole('button', { name: 'Close' }).click();
+  await dana.page.goto(`${BASE}/g/${gid3}/new-roll`);
+  await dana.page.getByLabel('Roll name').fill('Cabin');
+  await dana.page.getByRole('radio', { name: '24 photos' }).click();
+  await dana.page.getByRole('radio', { name: /When the roll is full/ }).click();
+  await dana.page.getByRole('button', { name: 'Load 24 exposures' }).click();
+  await dana.page.waitForURL(new RegExp(`/g/${gid3}$`));
+  await dana.page.goto(`${BASE}/?g=${gid3}`);
+  await dana.page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.classList.contains('opacity-0'); }, null, { timeout: 15000 });
+  const r0 = await rollOf(gid3);
+  // signal drops on the note screen: the truth, and Done stays Done
+  await wind(dana.page);
+  await dana.page.getByRole('button', { name: /^Take photo/ }).click();
+  await dana.page.getByText('undeveloped', { exact: true }).waitFor();
+  await dana.ctx.setOffline(true);
+  await dana.page.getByText('Kept on this phone · uploads later').waitFor();
+  log((await dana.page.getByText(/went wrong/).count()) === 0 && (await dana.page.getByRole('button', { name: 'Done' }).isVisible()), 'signal lost on the note screen: "Kept on this phone", Done stays Done');
+  // …and leaving by a tab keeps the shot (it waits on the phone)
+  await dana.page.waitForTimeout(1500);
+  await dana.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Groups' }).click();
+  await dana.page.waitForTimeout(1000);
+  await dana.ctx.setOffline(false);
+  const r1 = await until(async () => { const r = await rollOf(gid3); return r.used === r0.used + 1 && r; });
+  log(!!r1, 'leaving the note screen offline keeps the shot: it uploads when the signal is back');
+  // a reload inside the undo window keeps the shot too; Undo then reload gives it back
+  await dana.page.goto(`${BASE}/?g=${gid3}`);
+  await dana.page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.classList.contains('opacity-0'); }, null, { timeout: 15000 });
+  await wind(dana.page);
+  await dana.page.getByRole('button', { name: /^Take photo/ }).click();
+  await dana.page.getByText('undeveloped', { exact: true }).waitFor();
+  await dana.page.waitForTimeout(1300);
+  await dana.page.reload();
+  const r2 = await until(async () => { const r = await rollOf(gid3); return r.used === r0.used + 2 && r; });
+  log(!!r2, 'a reload inside the undo window keeps the shot');
+  await dana.page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.classList.contains('opacity-0'); }, null, { timeout: 15000 });
+  log((await dana.page.locator('[data-coach]').count()) === 0, 'the wind coach never comes back on this phone');
+  await wind(dana.page);
+  await dana.page.getByRole('button', { name: /^Take photo/ }).click();
+  await dana.page.getByRole('button', { name: /^Undo/ }).click();
+  await dana.page.reload();
+  await dana.page.waitForTimeout(4000);
+  log((await rollOf(gid3)).used === r0.used + 2, 'undo, then reload: the shot is gone and the exposure is back');
+
+  console.log('Round 2: keyboard and screen readers (F17)');
+  await dana.page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.classList.contains('opacity-0'); }, null, { timeout: 15000 });
+  const wheel = dana.page.getByRole('slider', { name: 'Wind the film' });
+  await wheel.focus();
+  await dana.page.keyboard.press('Enter');
+  await dana.page.getByText('ready', { exact: true }).waitFor({ timeout: 1000 });
+  log((await wheel.getAttribute('aria-valuetext')) === 'Wound, ready', 'Enter on the wheel winds it fully');
+  log((await dana.page.locator('[data-announcer]').textContent()).includes('Film wound. Ready to shoot.') || (await dana.page.waitForFunction(() => document.querySelector('[data-announcer]').textContent.includes('Film wound'), null, { timeout: 1000 }).then(() => true, () => false)), 'screen readers hear "Film wound. Ready to shoot."');
+  await dana.page.getByRole('button', { name: /^Take photo/ }).focus();
+  await dana.page.keyboard.press('Enter');
+  await dana.page.getByText('undeveloped', { exact: true }).waitFor();
+  await dana.page.waitForTimeout(400);
+  log(await dana.page.evaluate(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Shot ')), 'after the shutter, focus is on the note (no keyboard popping up)');
+  log(await dana.page.waitForFunction(() => /^Shot taken\. \d+ exposures? left\. Undo for 3 seconds\.$/.test(document.querySelector('[data-announcer]').textContent), null, { timeout: 1000 }).then(() => true, () => false), 'screen readers hear "Shot taken. N exposures left. Undo for 3 seconds."');
+  await dana.page.getByLabel('Caption').fill('caption');
+  await dana.page.getByLabel('Caption').press('Enter');
+  log(await dana.page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Location'), 'Return in Caption moves on to Location');
+  await dana.page.getByRole('button', { name: 'Done' }).focus();
+  await dana.page.keyboard.press('Enter');
+  await dana.page.waitForTimeout(400);
+  log(await dana.page.evaluate(() => document.activeElement?.hasAttribute('data-shutter')), 'after Done, focus is back on the shutter');
+  // an assistive activation (a click with no pointer before it) winds fully too
+  await wheel.evaluate((el) => el.click());
+  await dana.page.getByText('ready', { exact: true }).waitFor({ timeout: 1000 });
+  log(true, 'an assistive-tech activation of the wheel winds it fully');
+  await savesSettled(dana.page);
+
+  console.log('Round 2: landscape camera (F13)');
+  await dana.page.setViewportSize({ width: 844, height: 390 });
+  await dana.page.waitForTimeout(800);
+  const land = await dana.page.evaluate(() => {
+    const vf = document.querySelector('[data-viewfinder]').getBoundingClientRect();
+    const sh = [...document.querySelectorAll('[data-shutter]')].map((e) => e.getBoundingClientRect());
+    const bottomNav = [...document.querySelectorAll('nav')].some((n) => n.getBoundingClientRect().top > innerHeight - 100 && /Groups/.test(n.textContent));
+    return { vfH: vf.height, shutters: sh.length, sc: sh[0] && { x: sh[0].x + sh[0].width / 2, y: sh[0].y + sh[0].height / 2, w: sh[0].width, h: sh[0].height }, bottomNav, wound: !!document.querySelector('[aria-valuetext="Wound, ready"]') };
+  });
+  log(!land.bottomNav && land.shutters === 1 && land.vfH >= 281 && land.sc.w === land.sc.h && land.sc.w >= 64 && Math.abs(land.sc.y - 195) <= 24 && land.sc.x >= 844 - 110 && land.wound, `landscape: no tab bar, one side shutter, a tall viewfinder, still wound (${JSON.stringify(land)})`);
+  await shot(dana.page, '25-landscape-wound');
+  await dana.page.getByRole('button', { name: /^Take photo/ }).click();
+  await dana.page.getByText('undeveloped', { exact: true }).waitFor();
+  await dana.page.waitForTimeout(900);
+  const landNote = await dana.page.evaluate(() => {
+    const done = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Done');
+    const r = done.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { scroll: document.scrollingElement.scrollHeight > document.scrollingElement.clientHeight, inView: r.bottom <= innerHeight, hit: done.contains(hit) };
+  });
+  log(!landNote.scroll && landNote.inView && landNote.hit, `landscape note: Done in view, nothing scrolls (${JSON.stringify(landNote)})`);
+  await shot(dana.page, '25b-landscape-note');
+  // rotate mid-note: the note and the undo window carry on
+  await dana.page.getByLabel('Caption').fill('hello');
+  await dana.page.setViewportSize({ width: 390, height: 664 });
+  await dana.page.waitForTimeout(300);
+  log((await dana.page.getByLabel('Caption').inputValue()) === 'hello', 'rotating keeps the note');
+  await dana.page.getByRole('button', { name: 'Done' }).click();
+  await savesSettled(dana.page);
+  await dana.page.setViewportSize({ width: 844, height: 390 });
+  await dana.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Groups' }).click();
+  await dana.page.waitForURL(/\/groups/);
+  log(true, 'the landscape rail navigates');
+  await dana.page.setViewportSize({ width: 390, height: 664 });
+
+  console.log('Round 2: an invite lands on the camera (F23)');
+  const eve = await newUser('Eve');
+  await signUp(eve);
+  await eve.page.goto(`${BASE}/join/${code3}`);
+  await eve.page.getByRole('button', { name: /Join Lake Weekend/ }).click();
+  await eve.page.waitForURL(new RegExp(`\\?g=${gid3}`), { timeout: 10000 });
+  const left3 = 24 - (await rollOf(gid3)).used;
+  await readout(eve.page).getByText(new RegExp(`^You’re in\\. ${left3} shots left`)).waitFor({ timeout: 5000 });
+  log(true, `joining lands on the camera: "You’re in. ${left3} shots left…"`);
+  await shot(eve.page, '26-joined-camera');
+  await eve.page.goBack();
+  await eve.page.waitForTimeout(800);
+  log(!/\/join\//.test(eve.page.url()), 'Back from the camera doesn’t return to the join screen');
+
+  console.log('Round 2: camera states (F19)');
+  const denied = await browser.newContext({ ...phone });
+  await denied.addInitScript(SKIP_INSTALL);
+  await denied.addInitScript(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
+  const dp = await denied.newPage();
+  pages.push(['Denied', dp]);
+  dp.on('pageerror', (e) => errors.push(`[Denied] pageerror ${e.message}`));
+  await dp.goto(`${BASE}/signin?next=${encodeURIComponent(`/?g=${gid3}`)}`);
+  await dp.getByLabel('Email').fill(danaEmail);
+  await dp.getByLabel('Password').fill('password123');
+  await dp.getByRole('button', { name: 'Sign in' }).click();
+  // not asked yet: say why first, then the browser's own prompt (here: refused)
+  await dp.getByText('FilmRoll needs your camera to take shots.').waitFor({ timeout: 30000 });
+  await shot(dp, '27a-camera-prompt');
+  await dp.getByRole('button', { name: 'Turn on camera' }).click();
+  await dp.getByText('Camera is off for FilmRoll.').waitFor({ timeout: 15000 });
+  log(await dp.getByRole('button', { name: 'Use the phone’s camera instead' }).isVisible() && await dp.getByRole('button', { name: 'Try again' }).isVisible() && (await dp.getByRole('button', { name: /^Flash/ }).count()) === 0, 'denied camera: plain words, the phone-camera fallback and Try again; no Flash');
+  await shot(dp, '27-camera-denied');
+  await denied.close();
+  pages.splice(pages.findIndex(([n]) => n === 'Denied'), 1);
 
 
 } catch (e) {

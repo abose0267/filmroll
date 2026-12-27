@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Copy, RefreshCw, Settings, Share2, UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
@@ -8,12 +8,16 @@ import { DisposableCamera, ExposureMeter, FilmCanister } from '@/components/film
 import { api, errorMessage } from '@/lib/api';
 import { dateRange } from '@/lib/format';
 import { shareInvite } from '@/lib/share';
-import { developLabel, shotsRemaining } from '@shared/rolls';
+import { shotsRemaining } from '@shared/rolls';
+import { developLine } from '@/lib/develop';
 import { PRESETS } from '@shared/presets';
 import { formatInviteCode } from '@shared/validation';
 import type { GroupDoc, MemberDoc, RollDoc } from '@shared/types';
 import { themeOf } from './GroupsPage';
 import PushPrompt from '@/components/PushPrompt';
+
+const InviteQr = lazy(() => import('@/components/InviteQr'));
+const QR_LOADING = <div className="mx-auto size-[232px] animate-pulse rounded-2xl bg-paper-2 motion-reduce:animate-none" />;
 
 export function InviteSheet({ group, isAdmin, open, onClose }: { group: GroupDoc; isAdmin: boolean; open: boolean; onClose: () => void }) {
   const toast = useToast();
@@ -31,6 +35,11 @@ export function InviteSheet({ group, isAdmin, open, onClose }: { group: GroupDoc
         <div className="rounded-3xl bg-paper p-5 text-center">
           {code ? (
             <>
+              <Suspense fallback={QR_LOADING}>
+                <InviteQr link={link} />
+              </Suspense>
+              <p className="mt-2 text-sm text-ink-soft">Friends scan this with their phone camera.</p>
+              <div className="my-4 h-px bg-line" />
               <p className="font-mono text-3xl font-medium tracking-[0.15em]">{formatInviteCode(code)}</p>
               <p className="mt-1 truncate text-xs text-ink-soft">{link}</p>
             </>
@@ -81,14 +90,13 @@ function ActiveRoll({ roll, members, myUid }: { roll: RollDoc; members: MemberDo
   const remaining = shotsRemaining(roll);
   const mine = roll.contributors[myUid] ?? 0;
   const shooters = members.filter((m) => (roll.contributors[m.uid] ?? 0) > 0);
-  const developing = roll.status === 'developing';
   return (
     <section className="rounded-[28px] bg-cream p-5 shadow-soft" aria-labelledby="active-roll">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink-faint">In the camera · {PRESETS[roll.preset].name}</p>
           <h2 id="active-roll" className="font-display text-2xl font-semibold">{roll.name}</h2>
-          <p className="text-sm text-ink-soft">{developing ? 'Developing now — almost ready…' : developLabel(roll)}</p>
+          <p className="text-sm text-ink-soft">{developLine(roll, Date.now())}</p>
         </div>
         <ExposureMeter used={roll.exposuresUsed} capacity={roll.capacity} size={84} />
       </div>

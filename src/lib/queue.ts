@@ -141,9 +141,13 @@ export function isQuotaError(e: unknown): boolean {
   return n === 'QuotaExceededError' || n === 'NS_ERROR_DOM_QUOTA_REACHED';
 }
 
-/** Server hiccups worth trying again later (5xx, timeouts), as opposed to a definite no. */
+/**
+ * Worth trying again later, as opposed to a definite no: server hiccups (5xx, timeouts) and
+ * "slow down / finish your other upload first" (too many shots saving at once). A full roll is a
+ * definite no; callers check that first.
+ */
 export function isRetryable(code: string, message: string): boolean {
-  return isNetworkError(code, message) || ['functions/internal', 'functions/unknown', 'functions/unavailable', 'functions/deadline-exceeded', 'internal', 'unknown'].includes(code);
+  return isNetworkError(code, message) || ['functions/internal', 'functions/unknown', 'functions/unavailable', 'functions/deadline-exceeded', 'functions/resource-exhausted', 'internal', 'unknown'].includes(code);
 }
 
 /** Errors that mean "no connection" rather than "the server said no". */
