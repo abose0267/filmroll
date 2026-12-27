@@ -82,7 +82,7 @@ export default function HomePage() {
                   <li key={g.id} className="flex items-center gap-3 rounded-[22px] px-4 py-3 shadow-soft" style={{ background: t.bg, color: t.fg }}>
                     <Link to={`/g/${g.id}`} className="min-w-0 flex-1">
                       <p className="truncate font-display text-lg font-semibold">{g.name}</p>
-                      <p className="truncate text-sm opacity-[.85]">{roll ? `${roll.name} · ${developLine(roll, Date.now())}` : 'No roll loaded'}</p>
+                      <p className={`truncate text-sm ${t.soft}`}>{roll ? `${roll.name} · ${developLine(roll, Date.now())}` : 'No roll loaded'}</p>
                     </Link>
                     {!g.activeRollId && <Button size="sm" variant="dark" onClick={() => nav(`/g/${g.id}/new-roll`)}>Start a roll</Button>}
                   </li>

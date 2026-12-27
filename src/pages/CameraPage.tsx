@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 import { Check, ChevronDown, Lock, MapPin, RotateCcw, SwitchCamera, Volume2, VolumeX, X, Zap, ZapOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useActiveRolls, useMyGroups, useOnline, useRoll } from '@/hooks/useData';
@@ -247,6 +247,16 @@ const SLOT_QUIET = cx(SLOT, 'bg-white/10 text-cream ring-1 ring-inset ring-white
 const FIELD = '!border-cream/40 !bg-white/10 !text-cream placeholder:!text-cream/65 focus-visible:!border-cream/60 focus-visible:!outline-none focus:!ring-0';
 
 type CamState = 'starting' | 'live' | 'prompt' | 'denied' | 'none' | 'busy' | 'stopped' | 'unsupported';
+
+/** A stage fading out is out of reach at once: no taps, and screen readers (and tests) don't find it. */
+function Leaving({ children }: { children: React.ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <div className="contents" inert={!present} aria-hidden={present ? undefined : true}>
+      {children}
+    </div>
+  );
+}
 
 /** Matches a media query (and follows it). */
 function useMedia(q: string) {
@@ -880,7 +890,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         'pointer-events-none absolute font-mono text-sm text-stamp/80',
         sideways === 'portrait' ? 'bottom-4 right-5' : sideways === 'left' ? 'bottom-4 left-5 origin-bottom-left' : 'right-4 top-[56px] origin-top-right',
       )}
-      style={sideways === 'portrait' ? undefined : { transform: `rotate(${iconTurn}deg)${sideways === 'left' ? ' translateY(100%)' : ' translateY(-100%)'}` }}
+      // turned to read upright for the person, its end in their bottom-right corner
+      style={sideways === 'portrait' ? undefined : { transform: `rotate(${iconTurn}deg)${sideways === 'left' ? ' translateX(-100%)' : ' translateY(-100%)'}` }}
     >
       {dateStampText(Date.now())}
     </span>
@@ -1098,8 +1109,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
               {readout('absolute', { top: 'calc(var(--g-top) + 2.75rem + 4px)', left: 'var(--vf-x)', width: 'var(--vf-w)' })}
               <AnimatePresence initial={false}>
                 {stage === 'camera' && (
-                  <motion.section key="cam" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }} exit={cameraExit}>
-                    {viewfinder(true, { top: 'var(--vf-top)', left: 'var(--vf-x)', width: 'var(--vf-w)', height: 'var(--vf-h)' })}
+                  <motion.section key="cam" className="pointer-events-none absolute inset-0 [&>*]:pointer-events-auto" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }} exit={cameraExit}>
+                    <Leaving>{viewfinder(true, { top: 'var(--vf-top)', left: 'var(--vf-x)', width: 'var(--vf-w)', height: 'var(--vf-h)' })}</Leaving>
                   </motion.section>
                 )}
                 {stage === 'note' && (
@@ -1159,6 +1170,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
               <AnimatePresence initial={false}>
                 {stage === 'camera' && (
                   <motion.section key="cam" className="absolute inset-0" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }} exit={cameraExit}>
+                    <Leaving>
                     {viewfinder(compact, { top: 'var(--vf-top)', width: 'var(--vf-w)', height: 'var(--vf-h)' }, 'left-1/2 -translate-x-1/2')}
                     {/* controls: switch camera · shutter (the tab bar's on the home tab) · wind wheel */}
                     <div
@@ -1183,6 +1195,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                         </>
                       )}
                     </div>
+                    </Leaving>
                   </motion.section>
                 )}
                 {stage === 'note' && (

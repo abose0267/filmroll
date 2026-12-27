@@ -68,7 +68,7 @@ export default function LandingPage() {
         <ol className="w-full space-y-2 text-left">
           {STEPS.map(([t, d], i) => (
             <li key={t} className="flex gap-3 rounded-2xl bg-cream/70 px-4 py-3 ring-1 ring-line/60">
-              <span className="font-mono text-sm text-coral">0{i + 1}</span>
+              <span className="font-mono text-sm text-coral-deep">0{i + 1}</span>
               <span>
                 <span className="font-semibold">{t}</span> <span className="text-ink-soft">{d}</span>
               </span>

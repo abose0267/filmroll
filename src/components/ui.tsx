@@ -10,7 +10,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dark';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-coral text-cream shadow-soft active:bg-coral-deep',
+  primary: 'bg-coral text-ink shadow-soft active:bg-coral-deep', // ink on coral 4.6:1 (cream was 3.1:1)
   secondary: 'bg-cream text-ink ring-1 ring-line active:bg-paper-2',
   ghost: 'text-ink-soft active:bg-ink/5',
   danger: 'bg-[#B5443A] text-cream active:bg-[#963229]',
@@ -216,7 +216,7 @@ export function Segmented<T extends string | number>({ value, onChange, options,
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cx('h-10 flex-1 rounded-full text-sm font-semibold transition', value === o.value ? 'bg-cream text-ink shadow-soft' : 'text-ink-soft')}
+          className={cx('h-11 flex-1 rounded-full text-sm font-semibold transition', value === o.value ? 'bg-cream text-ink shadow-soft' : 'text-ink-soft')}
         >
           {o.label}
         </button>

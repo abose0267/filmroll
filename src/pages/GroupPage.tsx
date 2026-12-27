@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Copy, RefreshCw, Settings, Share2, UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useGroup, useMembers, useMyMembership, useRoll, useRolls } from '@/hooks/useData';
-import { Avatar, Button, EmptyState, FullScreenLoader, IconButton, PageHeader, Sheet, Spinner, useStatusBarColor, useToast } from '@/components/ui';
+import { Avatar, Button, cx, EmptyState, FullScreenLoader, IconButton, PageHeader, Sheet, Spinner, useStatusBarColor, useToast } from '@/components/ui';
 import { DisposableCamera, ExposureMeter, FilmCanister } from '@/components/film';
 import { api, errorMessage } from '@/lib/api';
 import { dateRange } from '@/lib/format';
@@ -13,7 +13,7 @@ import { developLine } from '@/lib/develop';
 import { PRESETS } from '@shared/presets';
 import { formatInviteCode } from '@shared/validation';
 import type { GroupDoc, MemberDoc, RollDoc } from '@shared/types';
-import { themeOf } from './GroupsPage';
+import { cardTheme } from './GroupsPage';
 import PushPrompt from '@/components/PushPrompt';
 
 const InviteQr = lazy(() => import('@/components/InviteQr'));
@@ -63,7 +63,7 @@ export function InviteSheet({ group, isAdmin, open, onClose }: { group: GroupDoc
         </div>
         {isAdmin && (
           <button
-            className="mx-auto flex items-center gap-2 text-sm font-semibold text-ink-soft disabled:opacity-50"
+            className="mx-auto flex h-11 items-center gap-2 px-3 text-sm font-semibold text-ink-soft disabled:opacity-50"
             disabled={busy}
             onClick={async () => {
               setBusy(true);
@@ -137,13 +137,13 @@ export default function GroupPage() {
   const { data: rolls, loading: rollsLoading } = useRolls(gid);
   const [inviting, setInviting] = useState(params.get('invite') === '1');
   const nav = useNavigate();
-  useStatusBarColor(group ? themeOf(group).bg : undefined);
+  useStatusBarColor(group ? cardTheme(group).bg : undefined);
 
   if (loading) return <FullScreenLoader />;
   if (!group || error) {
     return <EmptyState title="Group not found" action={<Link to="/groups"><Button variant="secondary">Go home</Button></Link>}>You may have left this group, or the link is wrong.</EmptyState>;
   }
-  const t = themeOf(group);
+  const t = cardTheme(group);
   const isAdmin = me?.role === 'owner' || me?.role === 'admin';
   const canStart = group.settings.rollCreators === 'everyone' || isAdmin;
   const developed = rolls.filter((r) => r.status === 'developed');
@@ -173,7 +173,7 @@ export default function GroupPage() {
                 </div>
               ))}
             </div>
-            <span className="text-sm opacity-80">{group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}</span>
+            <span className={cx('text-sm', t.soft)}>{group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}</span>
           </button>
         </div>
       </div>

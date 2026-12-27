@@ -147,7 +147,7 @@ export function Readout({ event, rest, pulse, className, style }: { event: Reado
             className="flex min-w-0 items-center gap-2"
             initial={reduce ? { opacity: 0 } : { y: 6, opacity: 0 }}
             animate={{ y: 0, opacity: 1, transition: { duration: reduce ? 0.12 : 0.16, ease: 'easeOut' } }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            exit={{ opacity: 0, transition: { duration: 0 } }}
           >
             {glyph}
             <span className="truncate">{line.text}</span>

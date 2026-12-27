@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ClipboardPaste, Plus, Ticket } from 'lucide-react';
 import { useActiveRolls, useDevelopedRolls, useMyGroups } from '@/hooks/useData';
 import { ProfileButton } from '@/components/AppShell';
-import { AvatarStack, Button, EmptyState, Field, Segmented, Sheet, Spinner, TextInput } from '@/components/ui';
+import { AvatarStack, Button, cx, EmptyState, Field, Segmented, Sheet, Spinner, TextInput } from '@/components/ui';
 import { DisposableCamera, FilmCanister } from '@/components/film';
 import { seen } from '@/lib/format';
 import { GROUP_THEMES } from '@shared/constants';
@@ -26,7 +26,8 @@ export function themeOf(g: Pick<GroupDoc, 'theme'>) {
 /** The theme for cards with text on them: cream on the coral theme is too faint (2.5:1), so its text is ink there. */
 export function cardTheme(g: Pick<GroupDoc, 'theme'>) {
   const t = themeOf(g);
-  return t.id === 'coral' ? { ...t, fg: '#2b2622' } : t;
+  // secondary lines are a touch softer, except on coral where full ink is needed for 4.5:1
+  return t.id === 'coral' ? { ...t, fg: '#2b2622', soft: '' } : { ...t, soft: 'opacity-[.85]' };
 }
 
 function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
@@ -39,7 +40,7 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="truncate font-display text-2xl font-semibold">{group.name}</h2>
-            <p className="text-sm opacity-[.85]">{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
+            <p className={cx('text-sm', t.soft)}>{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
           </div>
           <AvatarStack people={group.memberPreview.map((m) => ({ uid: m.uid, name: m.name, photoURL: m.photoURL }))} size={28} max={4} />
         </div>
@@ -49,7 +50,7 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 font-semibold leading-snug">{roll.name}</p>
               <p className="font-mono text-sm">{roll.exposuresUsed} / {roll.capacity} memories captured</p>
-              <p className="text-sm opacity-[.85]">{developLine(roll, Date.now())}</p>
+              <p className={cx('text-sm', t.soft)}>{developLine(roll, Date.now())}</p>
             </div>
           </div>
         ) : (

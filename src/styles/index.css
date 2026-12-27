@@ -6,9 +6,9 @@
   --color-cream: #fff8ef;
   --color-ink: #2b2622;
   --color-ink-soft: #6b5f55;
-  --color-ink-faint: #a39586;
+  --color-ink-faint: #74665a; /* 4.7:1 on paper (was #a39586, 2.5:1) */
   --color-coral: #d9714e;
-  --color-coral-deep: #b9573a;
+  --color-coral-deep: #a54b31; /* text on paper 4.9:1 (was #b9573a, 3.96:1) */
   --color-amber: #e2a548;
   --color-sage: #8f9f80;
   --color-line: #e2d5c2;
