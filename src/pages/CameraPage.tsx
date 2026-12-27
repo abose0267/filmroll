@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CalendarDays, Camera as CameraIcon, Check, ChevronDown, MapPin, RotateCcw, SwitchCamera, Volume2, VolumeX, X, Zap, ZapOff } from 'lucide-react';
+import { Camera as CameraIcon, Check, ChevronDown, MapPin, RotateCcw, SwitchCamera, Volume2, VolumeX, X, Zap, ZapOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useActiveRolls, useMyGroups, useOnline } from '@/hooks/useData';
-import { Button, FullScreenLoader, IconButton, Sheet, TextArea, TextInput, cx, useStatusBarColor, useToast } from '@/components/ui';
+import { Button, FullScreenLoader, IconButton, Sheet, TextArea, TextInput, cx, useStatusBarColor, useToastSink } from '@/components/ui';
+import { Readout, useReadout, type ReadoutRest } from '@/components/Readout';
+import { SAVE_ARM_MS, ShutterFace } from '@/components/Shutter';
 import { ProfileButton, useNavShutter } from '@/components/AppShell';
 import { DisposableCamera, FilmStrip } from '@/components/film';
 import { errorMessage } from '@/lib/api';
@@ -32,7 +34,8 @@ function viewfinderFilter(roll: RollDoc): string {
   return [p.mono ? 'grayscale(1)' : `saturate(${1 + p.saturation * 0.8})`, `contrast(${1 + p.contrast * 0.6})`, `brightness(${1 + p.exposure * 0.4})`, p.warmth > 0.15 ? `sepia(${p.warmth * 0.6})` : ''].join(' ');
 }
 
-const SAVED = ['One more memory captured.', 'Your photo is safely tucked away.', 'Click. That one’s on the roll.', 'Saved for later. No peeking!'];
+/** The readout after Done (one line each, 40 characters at most; the counter already shows what's left). */
+const SAVED = ['One more memory captured.', 'Safely tucked away.', 'Click. That one’s on the roll.', 'Saved for later. No peeking!'];
 
 function readPref(key: string, fallback: boolean) {
   try {
@@ -87,7 +90,7 @@ export function useCameraSelection(requested: string | null) {
   const pickedRoll = picked ? rolls.find((r) => r.groupId === picked) : undefined;
   let roll: RollDoc | null = null;
   if (pickedRoll && pickedRoll.status === 'active' && (shotsRemaining(pickedRoll) > 0 || pinned.current?.id === pickedRoll.id)) roll = pickedRoll;
-  else if (pinned.current && pinned.current.groupId === picked) roll = pickedRoll ?? { ...pinned.current, status: 'developed' };
+  else if (pinned.current && (!picked || pinned.current.groupId === picked)) roll = rolls.find((r) => r.id === pinned.current!.id) ?? { ...pinned.current, status: 'developed' };
   else if (!requested) roll = choices[0]?.roll ?? null;
   if (roll?.status === 'active') pinned.current = roll;
   const group = roll ? groups.find((g) => g.id === roll.groupId) ?? null : null;
@@ -180,9 +183,55 @@ function RollSwitcher({ open, onClose, choices, current, onPick }: { open: boole
   );
 }
 
+/** A shot that counts against the roll until the roll itself (or the offline queue) shows it. */
+interface Claim {
+  id: number;
+  /** Saved: the roll's count the server reported right after this shot. */
+  roll?: number;
+  /** Kept on the phone: how many shots were waiting before this one joined them. */
+  queue?: number;
+}
+/** True until the roll (or the offline queue) itself counts the claimed shot. */
+const stillCounts = (c: Claim, rollLeft: number, waiting: number) => (c.roll != null ? rollLeft > c.roll : c.queue != null ? waiting <= c.queue : true);
+
+const FLIP = {
+  enter: (d: number) => ({ y: d > 0 ? '100%' : '-100%' }),
+  center: { y: 0 },
+  exit: (d: number) => ({ y: d > 0 ? '-100%' : '100%' }),
+};
+
+/** The exposure counter. It ticks down the moment the shutter fires with a short mechanical flip, and back up on Undo. */
+function Counter({ remaining, saving, pending, style }: { remaining: number; saving: number; pending: boolean; style: CSSProperties }) {
+  const reduce = useReducedMotion();
+  const prev = useRef(remaining);
+  const dir = remaining < prev.current ? 1 : -1;
+  useEffect(() => {
+    prev.current = remaining;
+  }, [remaining]);
+  return (
+    <div className="relative shrink-0" style={style} aria-label={`${remaining} exposures left${saving ? `, saving ${saving}` : ''}`}>
+      <div className={cx('relative grid h-9 min-w-14 place-items-center overflow-hidden rounded-lg bg-black px-2 font-mono text-lg shadow-inner', remaining <= 3 ? 'text-coral' : 'text-amber')}>
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-white/[0.06]" />
+        <AnimatePresence initial={false} custom={dir}>
+          <motion.span key={remaining} className="[grid-area:1/1]" custom={dir} variants={FLIP} initial="enter" animate="center" exit="exit" transition={{ duration: reduce ? 0 : 0.22, ease: [0.3, 0.7, 0.2, 1] }}>
+            {String(remaining).padStart(2, '0')}
+          </motion.span>
+        </AnimatePresence>
+      </div>
+      {pending && <span className="absolute -right-1 -top-1 size-2.5 animate-pulse rounded-full bg-coral ring-2 ring-body" title="Saving in the background" />}
+    </div>
+  );
+}
+
+const CORNER = 'absolute top-1.5 grid size-11 place-items-center';
+const DISC = 'grid size-9 place-items-center rounded-full';
+const DISC_OFF = 'bg-black/55 text-cream ring-1 ring-inset ring-white/10';
+const SLOT = 'flex h-14 w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold';
+const SLOT_PRIMARY = cx(SLOT, 'bg-coral text-ink active:bg-coral-deep');
+const SLOT_QUIET = cx(SLOT, 'bg-white/10 text-cream ring-1 ring-inset ring-white/15 active:bg-white/20');
+
 export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollDoc; group: GroupDoc; choices: CameraChoice[]; onPick: (gid: string) => void; embedded?: boolean }) {
   const nav = useNavigate();
-  const toast = useToast();
   const reduce = useReducedMotion();
   const online = useOnline();
   useStatusBarColor('#2E2B29');
@@ -191,6 +240,10 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const nativeInput = useRef<HTMLInputElement>(null);
+
+  // Every message on the camera goes to its readout, toasts from elsewhere in the app too.
+  const { event, say, clear } = useReadout();
+  useToastSink(say);
 
   const [stage, setStage] = useState<Stage>('camera');
   const [facing, setFacing] = useState<Facing>('environment');
@@ -212,13 +265,30 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
   // The shot in flight (shutter → undo window → saved) and its optional note.
   const shot = useRef<Shot | null>(null);
   const [snap, setSnap] = useState<ShotSnapshot | null>(null);
+  const [held, setHeld] = useState<Claim | null>(null);
   const [frameShape, setFrameShape] = useState<'portrait' | 'landscape'>('portrait');
   const [frameNo, setFrameNo] = useState(0);
   const [undoLeft, setUndoLeft] = useState(0);
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
   // Shots that are saving in the background after Done (the user doesn't wait for them).
-  const [pendingSaves, setPendingSaves] = useState(0);
+  const [saving, setSaving] = useState<Claim[]>([]);
+
+  // Count the shot in flight, shots still saving and shots waiting offline as used, so the
+  // counter drops the moment the shutter fires and never counts a shot twice or flickers back.
+  const waiting = queued.filter((q) => q.rollId === roll.id).length;
+  const waitingRef = useRef(waiting);
+  waitingRef.current = waiting;
+  const rollLeft = shotsRemaining(roll);
+  const pendingSaves = saving.filter((c) => stillCounts(c, rollLeft, waiting)).length;
+  const remaining = Math.max(0, rollLeft - pendingSaves - waiting - (held && stillCounts(held, rollLeft, waiting) ? 1 : 0));
+  // Once the roll or the queue counts a shot, its claim is done for good (the queue empties again when it uploads).
+  useEffect(() => {
+    const keeps = (c: Claim) => stillCounts(c, rollLeft, waiting);
+    setSaving((list) => (list.every(keeps) ? list : list.filter(keeps)));
+    setHeld((h) => (h && !keeps(h) ? null : h));
+  }, [rollLeft, waiting]);
+  const [offlineShot, setOfflineShot] = useState(false);
 
   // Closing/reloading the page mid-save would lose that shot: ask the browser to warn.
   useEffect(() => {
@@ -227,11 +297,6 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     addEventListener('beforeunload', warn);
     return () => removeEventListener('beforeunload', warn);
   }, [pendingSaves]);
-
-  // Count shots still saving or waiting offline as used, so the counter is right immediately.
-  const waiting = queued.filter((q) => q.rollId === roll.id).length;
-  const remaining = Math.max(0, shotsRemaining(roll) - pendingSaves - waiting);
-  const [offlineShot, setOfflineShot] = useState(false);
 
   // Orientation: if the browser rotates the UI we switch to a side-by-side layout;
   // if the UI stays portrait (installed app, rotation lock) the tilt sensor tells us
@@ -316,8 +381,17 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     return () => clearTimeout(t);
   }, [stage, undoLeft]);
 
+  // The ✓ in the tab bar arms a moment after the shutter, so a double tap can't skip the note.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (stage !== 'note') return setArmed(false);
+    const t = setTimeout(() => setArmed(true), SAVE_ARM_MS);
+    return () => clearTimeout(t);
+  }, [stage]);
+
   /** The shutter is final: everything after this runs in the background. */
   function begin(b: ImageBitmap, at: number) {
+    clear(); // a new shot: the last one's message is old news
     setWound(false);
     setFrameShape(b.width > b.height ? 'landscape' : 'portrait');
     setFrameNo(roll.exposuresUsed + pendingSaves + 1);
@@ -325,9 +399,19 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     setLocation('');
     const offline = !navigator.onLine;
     setOfflineShot(offline);
-    const s = new Shot({ uid: user!.uid, groupId: roll.groupId, rollId: roll.id, preset: roll.preset, dateStamp: roll.dateStamp, seed: seedFrom(randomRequestId()), capturedAt: at, source: b, offline, encrypt: !!group.settings.e2ee, onChange: setSnap });
+    const id = Date.now() + Math.random();
+    const s: Shot = new Shot({
+      uid: user!.uid, groupId: roll.groupId, rollId: roll.id, preset: roll.preset, dateStamp: roll.dateStamp, seed: seedFrom(randomRequestId()), capturedAt: at, source: b, offline, encrypt: !!group.settings.e2ee,
+      // after Done the shot saves in the background; only the one on screen updates the note screen
+      onChange: (x) => {
+        if (shot.current !== s) return;
+        setSnap(x);
+        setHeld(x.state === 'cancelled' || (x.state === 'failed' && x.lost) ? null : x.state === 'saved' ? { id, roll: x.remaining ?? 0 } : x.state === 'queued' ? { id, queue: waitingRef.current } : { id });
+      },
+    });
     shot.current = s;
     setSnap(s.snapshot);
+    setHeld({ id });
     void s.start();
     setUndoLeft(UNDO_SECONDS);
     setStage('note');
@@ -335,11 +419,13 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
 
   function shutterPressed() {
     if (stage !== 'camera') return;
-    if (remaining <= 0 || roll.status !== 'active') return toast('No exposures left on this roll.');
+    clear();
+    if (remaining <= 0 || roll.status !== 'active') return say('No exposures left on this roll.');
     if (!wound) {
+      // the readout already says to wind: shake the wheel and flash the readout instead of new text
       setNudge((n) => n + 1);
       vibrate([8, 40, 8]);
-      return toast('Wind the film first ⟲');
+      return;
     }
     if (camState === 'live') void shoot();
     else nativeInput.current?.click();
@@ -379,15 +465,15 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
   /** Phone-camera fallback (when the in-app camera can't open). Only brand-new shots are accepted. */
   async function fromPhoneCamera(f: File | undefined) {
     if (!f) return;
-    if (!f.type.startsWith('image/') && f.type !== '') return toast('That isn’t a photo.', 'error');
+    if (!f.type.startsWith('image/') && f.type !== '') return say('That isn’t a photo.', 'error');
     const age = Date.now() - f.lastModified;
     if (!f.lastModified || age > FALLBACK_FILE_MAX_AGE_MS || age < -60_000) {
-      return toast('FilmRoll only takes photos shot just now — no old ones from your library.', 'error');
+      return say('Only photos taken just now, please.', 'error', 'FilmRoll only takes photos shot just now, no old ones from your library.');
     }
     try {
       begin(await decode(f), Date.now());
     } catch (e) {
-      toast(errorMessage(e), 'error');
+      say('Couldn’t read that photo. Try again.', 'error', errorMessage(e));
     }
   }
 
@@ -396,18 +482,20 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     if (!s || !(await s.cancel())) return;
     shot.current = null;
     setSnap(null);
+    setHeld(null);
     setWound(true); // the frame wasn't used, so the film is still wound
     setStage('camera');
-    toast('Shot discarded — the exposure is back.');
+    say('Shot discarded, the exposure is back.');
   }
 
   /** Finish saving a shot in the background, retrying a couple of times before telling the user. */
-  function saveInBackground(s: Shot) {
-    setPendingSaves((n) => n + 1);
-    let counted = true;
-    const uncount = () => {
-      if (counted) setPendingSaves((n) => n - 1);
-      counted = false;
+  function saveInBackground(s: Shot, claim: Claim | null) {
+    // no claim: the roll or the queue already counts this shot
+    if (claim) setSaving((list) => [...list, claim]);
+    let settled = false;
+    const settle = (c: Claim | null) => {
+      settled = true;
+      if (claim) setSaving((list) => (c ? list.map((x) => (x.id === claim.id ? c : x)) : list.filter((x) => x.id !== claim.id)));
     };
     (async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -419,20 +507,21 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
         if (s.networkFailure) await s.toQueue(); // no connection: keep it on the phone
         const snap = s.snapshot;
         if (snap.state === 'queued') {
-          uncount(); // now counted as "waiting"
-          toast('No connection — your shot is saved on this phone and will upload when you’re back online.');
+          // now counted as "waiting" (it may have joined the queue on the note screen already)
+          settle(claim?.queue != null ? claim : claim && { id: claim.id, queue: waitingRef.current });
+          say('No signal. Kept on this phone for now.');
           return;
         }
         if (snap.state === 'saved') {
-          uncount(); // the roll itself now counts this shot
-          await s.saveNote().catch((e) => toast(`Your shot is saved, but its note wasn’t: ${errorMessage(e)}`, 'error'));
+          settle(claim && { id: claim.id, roll: snap.remaining ?? 0 }); // the roll itself counts this shot once it updates
+          await s.saveNote().catch((e) => say('Shot saved, but its note didn’t.', 'error', errorMessage(e)));
           return;
         }
         if (snap.state !== 'failed' || snap.lost) break;
       }
       const snap = s.snapshot;
-      if (snap.state === 'failed') toast(snap.lost ? 'Someone took the last exposure first, so your latest shot didn’t make it onto the roll.' : `A shot couldn’t be saved: ${snap.error ?? 'check your connection.'}`, 'error');
-    })().finally(uncount);
+      if (snap.state === 'failed') say(snap.lost ? 'Someone took the last frame first.' : 'A shot didn’t save. Check your signal.', 'error', snap.error ?? undefined);
+    })().finally(() => !settled && settle(null));
   }
 
   /** Done never waits: the shot keeps saving in the background while you carry on. */
@@ -443,13 +532,13 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     setUndoLeft(0);
     shot.current = null;
     setSnap(null);
-    saveInBackground(s);
-    const left = remaining - 1;
-    if (left <= 0) setStage('last');
-    else {
-      setStage('camera');
-      toast(left <= 8 ? `${SAVED[frameNo % SAVED.length]} Only ${left} left.` : SAVED[frameNo % SAVED.length]);
-    }
+    setHeld(null);
+    saveInBackground(s, held);
+    // the counter already took this shot off at the shutter
+    if (remaining <= 0) return setStage('last');
+    setStage('camera');
+    if (offlineShot || !navigator.onLine) return; // the background save says it's kept on the phone
+    say(remaining <= 3 ? (remaining === 1 ? 'Last one. Make it count.' : `${remaining} left. Make them count.`) : SAVED[frameNo % SAVED.length]);
   }
 
   const leave = () => {
@@ -461,73 +550,68 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
   const status = snap?.state;
   const committed = status === 'committing' || status === 'saved';
   const shutterReady = wound && stage === 'camera' && remaining > 0;
+  const saveReady = armed && status !== 'failed';
   const [picking, setPicking] = useState(false);
   const canSwitch = stage === 'camera' && (choices.length > 1 || (choices.length === 1 && choices[0].roll.id !== roll.id));
 
-  // On the home tab the big center button of the tab bar is the shutter.
+  // On the home tab the big center button of the tab bar is the shutter, and on the note screen the ✓ that saves the shot.
   const navShutter = embedded && !viewportLandscape;
-  const pressRef = useRef(shutterPressed);
-  pressRef.current = shutterPressed;
+  const pressRef = useRef(() => {});
+  pressRef.current = () => (stage === 'note' ? saveReady && done() : shutterPressed());
   const fire = useCallback(() => pressRef.current(), []);
-  useNavShutter(navShutter && stage === 'camera' ? { ready: shutterReady, label: wound ? 'Take photo' : 'Take photo (wind the film first)', fire } : null);
-
-  const compact = viewportLandscape || navShutter;
-  const flashBtn = (
-    <button className="flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold active:bg-white/10" onClick={() => { setFlash(!flash); writePref('flash', !flash); }} aria-pressed={flash} aria-label={`Flash ${flash ? 'on' : 'off'}`}>
-      {flash ? <Zap className="size-5 text-amber" style={turn} /> : <ZapOff className="size-5" style={turn} />} <span className={cx(compact && 'sr-only')}>Flash {flash ? 'on' : 'off'}</span>
-    </button>
-  );
-  const soundBtn = (
-    <button className="flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold active:bg-white/10" onClick={() => { setSound(!sound); writePref('sound', !sound); }} aria-pressed={sound} aria-label="Sound">
-      {sound ? <Volume2 className="size-5" style={turn} /> : <VolumeX className="size-5" style={turn} />} <span className={cx(compact && 'sr-only')}>Sound</span>
-    </button>
+  useNavShutter(
+    !navShutter ? null
+      : stage === 'note' ? { kind: 'save', ready: saveReady, arming: !armed && status !== 'failed', label: 'Save this shot', fire }
+      : { kind: 'shutter', ready: shutterReady, label: stage === 'last' ? 'No exposures left' : wound ? 'Take photo' : 'Take photo (wind the film first)', fire },
   );
 
-  const counter = () => (
-    <div className="relative grid h-9 min-w-14 place-items-center rounded-lg bg-black px-2 font-mono text-lg text-amber shadow-inner" style={turn} aria-label={`${remaining} exposures left${pendingSaves ? `, saving ${pendingSaves}` : ''}`}>
-      {String(remaining).padStart(2, '0')}
-      {(pendingSaves > 0 || waiting > 0) && <span className="absolute -right-1 -top-1 size-2.5 animate-pulse rounded-full bg-coral ring-2 ring-body" title="Saving in the background" />}
-    </div>
-  );
+  // The readout's resting line, most important first. Wound and online: nothing to say.
+  const rest: ReadoutRest | null =
+    stage === 'last' ? null
+      : !online ? { kind: 'offline', text: waiting ? `Offline · ${waiting} waiting on this phone` : 'Offline · shots wait on this phone' }
+      : waiting ? { kind: 'uploading', text: `Uploading ${waiting} waiting shot${waiting === 1 ? '' : 's'}…` }
+      : stage === 'camera' && !wound ? { kind: 'wind', text: 'Wind the film to shoot' }
+      : null;
+  const readout = (className: string) => <Readout event={event} rest={rest} pulse={nudge} className={className} />;
+
+  const counter = <Counter remaining={remaining} saving={pendingSaves} pending={pendingSaves > 0 || waiting > 0} style={turn} />;
+  const live = camState === 'live';
+  const frame = String(frameNo).padStart(2, '0');
 
   return (
     <main
-      className={cx('fixed inset-x-0 top-0 flex flex-col bg-body text-cream', !embedded && 'bottom-0')}
+      // in landscape on the home tab, keep clear of the tab bar's raised center button (28 px)
+      className={cx('fixed inset-x-0 top-0 flex flex-col bg-body text-cream', !embedded && 'bottom-0', embedded && viewportLandscape && 'pb-7')}
       style={embedded ? { bottom: 'calc(var(--nav-h) + var(--safe-bottom))' } : undefined}
       aria-label="Camera"
     >
-      {/* top bar */}
-      <div className="flex items-center gap-2 px-3 pt-safe">
+      {/* top bar (in landscape the readout sits in it, so it takes no height) */}
+      <div className="flex shrink-0 items-center gap-2 px-3 pt-safe">
         {!embedded && <IconButton label="Close camera" onClick={leave} className="text-cream active:bg-white/10"><X className="size-6" /></IconButton>}
-        {embedded && counter()}
+        {embedded && counter}
         <button
           type="button"
           disabled={!canSwitch}
           onClick={() => setPicking(true)}
-          className="min-w-0 flex-1 rounded-2xl px-2 py-1 text-center active:bg-white/10 disabled:active:bg-transparent"
+          className={cx('min-w-0 rounded-2xl px-2 py-1 active:bg-white/10 disabled:active:bg-transparent', viewportLandscape ? 'max-w-[280px] text-left' : 'flex-1 text-center')}
           aria-label={canSwitch ? `Shooting on ${group.name}, ${roll.name}. Switch roll` : undefined}
         >
-          <span className="flex items-center justify-center gap-1 text-sm font-semibold">
+          <span className={cx('flex items-center gap-1 text-sm font-semibold', !viewportLandscape && 'justify-center')}>
             <span className="truncate">{group.name}</span>
             {canSwitch && <ChevronDown className="size-4 shrink-0 text-cream/70" />}
           </span>
           <span className="block truncate text-xs text-cream/60">{roll.name} · <span className="font-mono">{PRESETS[roll.preset].code}</span></span>
         </button>
-        {embedded ? <ProfileButton /> : counter()}
+        {viewportLandscape && readout('min-w-0 flex-1')}
+        {embedded ? <ProfileButton /> : counter}
       </div>
-      {(waiting > 0 || !online) && (
-        <p className="mx-auto mt-1 rounded-full bg-white/10 px-3 py-1 text-center text-xs text-cream/80" role="status">
-          {!online ? 'Offline — shots will wait on your phone' : null}
-          {!online && waiting > 0 ? ' · ' : null}
-          {waiting > 0 ? `${waiting} waiting to upload` : null}
-        </p>
-      )}
+      {!viewportLandscape && readout('mx-5 mt-1')}
 
       <AnimatePresence mode="wait">
         {stage === 'camera' && (
           <motion.section key="cam" className={cx('flex min-h-0 flex-1', viewportLandscape ? 'flex-row' : 'flex-col')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             {/* the viewfinder is the largest 3:4 frame that fits the space left over */}
-            <div className={cx('flex min-h-0 flex-1 items-center justify-center', viewportLandscape ? 'py-2 pl-4' : 'px-5 py-3 [container-type:size]')}>
+            <div className={cx('flex min-h-0 flex-1 items-center justify-center', viewportLandscape ? 'py-2 pl-4' : 'px-5 py-2 [container-type:size]')}>
               <div
                 className={cx('relative max-h-full overflow-hidden rounded-[22px] bg-black shadow-[inset_0_0_0_6px_#1a1816]', viewportLandscape ? 'aspect-[4/3] h-full' : 'aspect-[3/4]')}
                 style={viewportLandscape ? undefined : { width: 'min(100cqw, 75cqh, 28rem)' }}
@@ -544,11 +628,11 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
                   playsInline
                   muted
                   autoPlay
-                  className={cx('size-full object-cover transition-[filter] duration-500', facing === 'user' && '-scale-x-100', camState !== 'live' && 'opacity-0')}
+                  className={cx('size-full object-cover transition-[filter] duration-150', facing === 'user' && '-scale-x-100', !live && 'opacity-0')}
                   style={{ filter: `${viewfinderFilter(roll)}${wound ? '' : ' brightness(0.55) blur(1px)'}` }}
                   aria-label="Viewfinder"
                 />
-                {camState !== 'live' && (
+                {!live && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
                     {camState === 'starting' ? (
                       <p className="text-sm text-cream/70">Warming up the camera…</p>
@@ -569,94 +653,114 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
                 <div className="pointer-events-none absolute inset-3 rounded-[14px] border border-white/15" />
                 <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_60px_rgba(0,0,0,0.55)]" />
                 {roll.dateStamp && sideways === 'portrait' && <span className="pointer-events-none absolute bottom-4 right-5 font-mono text-sm text-stamp/80">{dateStampText(Date.now())}</span>}
-                {!wound && camState === 'live' && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center">
-                    <span className="rounded-full bg-black/60 px-3 py-1.5 font-mono text-xs uppercase tracking-widest text-amber" style={turn}>Wind the film to shoot</span>
-                  </div>
+                {/* flash and sound sit in the top corners, out of the thumb's way to the shutter (hollow = off, solid = on) */}
+                {live && (
+                  <button className={cx(CORNER, 'left-1.5')} onClick={() => { setFlash(!flash); writePref('flash', !flash); }} aria-pressed={flash} aria-label={`Flash ${flash ? 'on' : 'off'}`}>
+                    <span className={cx(DISC, flash ? 'bg-amber text-body' : DISC_OFF)}>{flash ? <Zap className="size-5" style={turn} /> : <ZapOff className="size-5" style={turn} />}</span>
+                  </button>
                 )}
+                <button className={cx(CORNER, 'right-1.5')} onClick={() => { setSound(!sound); writePref('sound', !sound); }} aria-pressed={sound} aria-label="Sound">
+                  <span className={cx(DISC, sound ? 'bg-cream text-body' : DISC_OFF)}>{sound ? <Volume2 className="size-5" style={turn} /> : <VolumeX className="size-5" style={turn} />}</span>
+                </button>
                 <AnimatePresence>{blink && <motion.div className="absolute inset-0 bg-black" initial={{ opacity: 1 }} animate={{ opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />}</AnimatePresence>
               </div>
             </div>
 
-            <div className={cx('flex', viewportLandscape ? 'w-48 flex-col-reverse justify-center pr-safe' : 'flex-col')}>
-              <div className={cx('flex items-center justify-center text-cream/80', viewportLandscape ? 'gap-1 pt-3' : 'gap-6 pb-3', navShutter && 'hidden')}>
-                {flashBtn}
-                <span className="flex items-center gap-1.5 text-xs"><CalendarDays className="size-4" style={turn} /> <span className={cx(viewportLandscape && 'sr-only')}>{roll.dateStamp ? 'Date stamp' : 'No stamp'}</span></span>
-                {soundBtn}
-              </div>
-
-              <div className={cx('flex items-center', viewportLandscape ? 'flex-col justify-center gap-4' : navShutter ? 'justify-between px-6 pb-3 pt-1' : 'justify-around px-6 pb-safe pt-4')}>
-                <IconButton label="Switch camera" disabled={!canFlip || camState !== 'live'} onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')} className="size-14 bg-white/10 text-cream active:bg-white/20 disabled:opacity-30"><SwitchCamera className="size-6" style={turn} /></IconButton>
-                {navShutter ? (
-                  <div className="flex items-center gap-2 text-cream/80">{flashBtn}{soundBtn}</div>
-                ) : (
-                  <button
-                    onClick={shutterPressed}
-                    aria-label={wound ? 'Take photo' : 'Take photo (wind the film first)'}
-                    className={cx('grid size-[84px] place-items-center rounded-full bg-cream/15 ring-4 transition active:scale-90', shutterReady ? 'ring-cream/80' : 'ring-cream/25')}
-                  >
-                    <span className={cx('size-[64px] rounded-full shadow-[inset_0_-4px_0_rgba(0,0,0,0.2)] transition-colors', shutterReady ? 'bg-coral' : 'bg-coral/35')} />
-                  </button>
-                )}
-                {/* iOS asks for motion access on a tap; asking on the first wind keeps it from swallowing other buttons (like ✕) */}
-                {windOn ? (
-                  <WindWheel wound={wound} onWound={() => setWound(true)} onEngage={enableTilt} sound={sound} nudge={nudge} vertical={viewportLandscape} />
-                ) : (
-                  <span className="size-14" aria-hidden />
-                )}
-              </div>
+            {/* controls: switch camera · shutter (the tab bar's on the home tab) · wind wheel */}
+            <div className={cx('flex shrink-0', viewportLandscape ? 'w-48 flex-col items-center justify-center gap-3 pr-safe' : navShutter ? 'h-[88px] items-start justify-between px-5 pt-5' : 'items-center justify-around px-6 pb-safe pt-4')}>
+              <IconButton
+                label="Switch camera"
+                disabled={!canFlip || !live}
+                onClick={() => setFacing(facing === 'user' ? 'environment' : 'user')}
+                className={cx('size-14 bg-white/10 text-cream active:bg-white/20 disabled:opacity-30', !live && camState !== 'starting' && 'invisible')}
+              >
+                <SwitchCamera className="size-6" style={turn} />
+              </IconButton>
+              {!navShutter && (
+                <button
+                  onClick={shutterPressed}
+                  aria-label={wound ? 'Take photo' : 'Take photo (wind the film first)'}
+                  className={cx('grid size-[84px] shrink-0 place-items-center rounded-full ring-4 transition-transform active:scale-90', shutterReady ? 'bg-cream/15 ring-cream/85' : 'bg-white/5 ring-cream/45')}
+                >
+                  <ShutterFace face={shutterReady ? 'cocked' : 'hollow'} />
+                </button>
+              )}
+              {/* iOS asks for motion access on a tap; asking on the first wind keeps it from swallowing other buttons (like ✕) */}
+              {windOn ? (
+                <WindWheel wound={wound} onWound={() => setWound(true)} onEngage={enableTilt} sound={sound} nudge={nudge} vertical={viewportLandscape} turn={sideways !== 'portrait' ? turn : undefined} />
+              ) : (
+                <span className="size-14" aria-hidden />
+              )}
             </div>
           </motion.section>
         )}
 
         {stage === 'note' && (
-          <motion.section key="note" className="flex min-h-0 flex-1 flex-col overflow-y-auto" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {/* the undeveloped frame: no preview, just like film */}
-            <div className="flex justify-center px-6 pt-6">
+          <motion.section key="note" className={cx('flex min-h-0 flex-1', viewportLandscape ? 'flex-row' : 'note-stage flex-col')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            {/* the undeveloped frame: no preview, just like film. It shrinks to fit, and goes when there's no room. */}
+            <div className="flex min-h-0 flex-1 items-center justify-center py-4 [container-type:size]">
               <motion.div
-                className={cx('relative flex flex-col items-center justify-center gap-2 rounded-md bg-gradient-to-br from-[#4a2a1a] to-[#1a100b] text-center shadow-print', frameShape === 'landscape' ? 'aspect-[4/3] w-full max-w-sm' : 'aspect-[3/4] w-3/5 max-w-[240px]')}
+                className={cx('note-card relative flex flex-col items-center justify-center gap-2 rounded-md bg-gradient-to-br from-[#4a2a1a] to-[#1a100b] text-center shadow-print', frameShape === 'landscape' ? 'aspect-[4/3]' : 'aspect-[3/4]')}
+                style={frameShape === 'landscape' ? { width: 'min(100cqw - 40px, 133cqh, 360px)' } : { height: 'min(100cqh, 280px)' }}
                 initial={reduce ? false : { x: 60, opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 transition={{ type: 'spring', damping: 18 }}
               >
                 <div className="absolute inset-x-2 top-1.5 h-2.5 sprockets-rect opacity-60" />
                 <div className="absolute inset-x-2 bottom-1.5 h-2.5 sprockets-rect opacity-60" />
-                <span className="font-mono text-3xl text-amber/80">{String(frameNo).padStart(2, '0')}</span>
-                <span className="px-4 font-mono text-[10px] uppercase tracking-[0.2em] text-amber/60">undeveloped</span>
+                <span className="font-mono text-3xl text-amber">{frame}</span>
+                <span className="px-2 font-mono text-[12px] uppercase tracking-[0.2em] text-amber">undeveloped</span>
               </motion.div>
             </div>
-            <div className="mx-auto w-full max-w-md space-y-3 px-5 pb-safe pt-5">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm text-cream/70" role="status">
-                  {offlineShot && status !== 'failed' ? 'Offline — it’ll wait on your phone and upload later'
-                    : status === 'failed' ? <span className="text-[#F2A08F]">{snap?.error}</span>
-                    : status === 'saved' ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> On the roll</span>
-                    : status === 'committing' ? 'Saving to the roll…'
-                    : `Tucking it away… ${Math.round((snap?.progress ?? 0) * 100)}%`}
+            {/* Done stays pinned last, so it can never end up under the tab bar; the fields scroll if space runs out */}
+            <div className={cx('flex min-h-0 flex-col', viewportLandscape ? 'w-[360px] shrink-0 justify-center py-3 pr-safe' : 'mx-auto w-full max-w-md px-5', !viewportLandscape && (embedded ? 'pb-9' : 'pb-safe'))}>
+              <div className="min-h-0 space-y-3 overflow-y-auto">
+                <div className="flex min-h-11 items-center justify-between gap-3">
+                  <p className="text-sm text-cream/70">
+                    <span className="note-frame-no font-mono text-amber">{frame} · </span>
+                    {offlineShot && status !== 'failed' ? 'Kept on this phone · uploads later'
+                      : status === 'failed' ? <span className="text-[#F2A08F]">{snap?.lost ? 'Someone took the last frame first.' : snap?.error}</span>
+                      : status === 'saved' ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> On the roll</span>
+                      : status === 'committing' ? 'Saving to the roll…'
+                      : `Tucking it away… ${Math.round((snap?.progress ?? 0) * 100)}%`}
+                  </p>
+                  {!committed && status !== 'failed' && undoLeft > 0 && (
+                    <button onClick={undo} aria-label={`Undo, ${Math.ceil(undoLeft)} seconds left`} className="relative flex h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-full bg-white/10 px-4 text-sm font-semibold active:bg-white/20">
+                      <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${(undoLeft / UNDO_SECONDS) * 100}%` }} />
+                      <RotateCcw className="relative size-4" /> <span className="relative">Undo {Math.ceil(undoLeft)}</span>
+                    </button>
+                  )}
+                </div>
+                <TextArea value={caption} onChange={(e) => setCaption(e.target.value.slice(0, LIMITS.caption))} rows={2} enterKeyHint="next" placeholder="Add a note to this shot (optional)" aria-label="Caption" className="!border-white/10 !bg-white/10 !text-cream placeholder:!text-cream/65" />
+                <div className="flex h-11 items-center gap-2">
+                  <MapPin className="size-5 shrink-0 text-cream/50" />
+                  <TextInput
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value.slice(0, LIMITS.location))}
+                    onKeyDown={(e) => e.key === 'Enter' && status !== 'failed' && done()}
+                    enterKeyHint="done"
+                    placeholder="Location (optional)"
+                    aria-label="Location"
+                    className="!h-11 !border-white/10 !bg-white/10 !py-2 !text-cream placeholder:!text-cream/65"
+                  />
+                  {profile?.city && !location && <button className="h-11 shrink-0 rounded-full bg-white/10 px-3.5 text-sm font-semibold active:bg-white/20" onClick={() => setLocation(profile.city)}>{profile.city}</button>}
+                </div>
+                <p className="truncate text-center text-xs text-cream/60">
+                  {group.settings.e2ee ? '🔒 Encrypted. No peeking until the roll develops.' : 'No peeking until the whole roll develops.'}
                 </p>
-                {!committed && status !== 'failed' && undoLeft > 0 && (
-                  <button onClick={undo} className="relative flex items-center gap-1.5 overflow-hidden rounded-full bg-white/10 px-4 py-2 text-sm font-semibold active:bg-white/20">
-                    <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${(undoLeft / UNDO_SECONDS) * 100}%` }} />
-                    <RotateCcw className="relative size-4" /> <span className="relative">Undo {Math.ceil(undoLeft)}</span>
+              </div>
+              <div className="mt-3 shrink-0">
+                {status === 'failed' && snap?.lost ? (
+                  <button className={SLOT_PRIMARY} onClick={() => { shot.current = null; setStage(remaining > 0 ? 'camera' : 'last'); }}>Back to the camera</button>
+                ) : status === 'failed' ? (
+                  <button className={SLOT_PRIMARY} onClick={() => { shot.current?.retry(); void shot.current?.commit(); }}>Try again</button>
+                ) : (
+                  // on the home tab the coral ✓ below is the hero; Done is its quieter, readable twin
+                  <button className={navShutter ? SLOT_QUIET : SLOT_PRIMARY} onClick={done}>
+                    <Check className="size-5 stroke-[2.5]" aria-hidden />Done
                   </button>
                 )}
               </div>
-              <TextArea value={caption} onChange={(e) => setCaption(e.target.value.slice(0, LIMITS.caption))} rows={2} placeholder="Add a note to this shot (optional)" aria-label="Caption" className="!border-white/10 !bg-white/10 !text-cream placeholder:!text-cream/40" />
-              <div className="flex items-center gap-2">
-                <MapPin className="size-5 shrink-0 text-cream/50" />
-                <TextInput value={location} onChange={(e) => setLocation(e.target.value.slice(0, LIMITS.location))} placeholder="Location (optional)" aria-label="Location" className="!border-white/10 !bg-white/10 !py-2.5 !text-cream placeholder:!text-cream/40" />
-                {profile?.city && !location && <button className="shrink-0 rounded-full bg-white/10 px-3 py-2 text-xs font-semibold" onClick={() => setLocation(profile.city)}>{profile.city}</button>}
-              </div>
-              {status === 'failed' && snap?.lost ? (
-                <Button size="lg" className="w-full" onClick={() => { shot.current = null; setStage(remaining > 0 ? 'camera' : 'last'); }}>Back to the camera</Button>
-              ) : status === 'failed' ? (
-                <Button size="lg" className="w-full" onClick={() => { shot.current?.retry(); void shot.current?.commit(); }}>Try again</Button>
-              ) : (
-                <Button size="lg" className="w-full" onClick={done}>Done</Button>
-              )}
-              <p className="pb-4 text-center text-xs text-cream/50">
-                {group.settings.e2ee ? '🔒 End-to-end encrypted. ' : ''}No peeking — this shot stays undeveloped until the whole roll does.
-              </p>
             </div>
           </motion.section>
         )}

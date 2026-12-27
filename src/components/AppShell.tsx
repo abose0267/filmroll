@@ -6,14 +6,20 @@ import { db } from '@/lib/firebase';
 import { markSeen, seen } from '@/lib/format';
 import { Bell, UsersRound, WifiOff } from 'lucide-react';
 import { useNotifications, useOnline } from '@/hooks/useData';
-import { Avatar, cx } from './ui';
+import { Avatar, cx, useToastsSunk } from './ui';
+import { ShutterFace, type ShutterFaceKind } from './Shutter';
 
 /**
  * The camera on the home tab hands its shutter to the big center button, so the
- * tab bar's camera button *is* the shutter while you're looking through it.
+ * tab bar's camera button *is* the shutter while you're looking through it. On
+ * the note screen the same button saves the shot (✓), so both taps land on the
+ * same spot.
  */
 export interface NavShutter {
+  kind: 'shutter' | 'save';
   ready: boolean;
+  /** save: still arming (a ring sweeps round; taps are ignored). */
+  arming?: boolean;
   label: string;
   fire: () => void;
 }
@@ -21,10 +27,10 @@ const ShutterCtx = createContext<(s: NavShutter | null) => void>(() => undefined
 
 export function useNavShutter(s: NavShutter | null) {
   const set = useContext(ShutterCtx);
-  const { ready, label, fire } = s ?? {};
+  const { kind, ready, arming, label, fire } = s ?? {};
   useEffect(() => {
-    set(fire ? { ready: !!ready, label: label ?? 'Take photo', fire } : null);
-  }, [set, ready, label, fire]);
+    set(fire ? { kind: kind ?? 'shutter', ready: !!ready, arming, label: label ?? 'Take photo', fire } : null);
+  }, [set, kind, ready, arming, label, fire]);
   useEffect(() => () => set(null), [set]);
 }
 
@@ -33,7 +39,7 @@ function Tab({ to, label, icon, badge, dark }: { to: string; label: string; icon
     <NavLink
       to={to}
       className={({ isActive }) =>
-        cx('relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition-colors', dark ? (isActive ? 'text-cream' : 'text-cream/55') : isActive ? 'text-ink' : 'text-ink-faint')
+        cx('relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold transition-colors', dark ? (isActive ? 'text-cream' : 'text-cream/65') : isActive ? 'text-ink' : 'text-ink-faint')
       }
     >
       <span className="relative">
@@ -45,26 +51,32 @@ function Tab({ to, label, icon, badge, dark }: { to: string; label: string; icon
   );
 }
 
-/** Center tab: goes to the camera, and is the shutter once you're there. */
-function CameraTab({ shutter, onHome }: { shutter: NavShutter | null; onHome: boolean }) {
-  const isShutter = onHome && !!shutter;
-  const face = (ready: boolean) => (
-    <span className={cx('grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 transition active:scale-90', isShutter ? 'ring-body' : 'ring-paper')}>
-      <span className={cx('grid size-[54px] place-items-center rounded-full ring-2 transition-colors', ready ? 'bg-coral ring-cream/80' : 'bg-coral/40 ring-cream/30')}>
-        {!isShutter && <span className="size-5 rounded-full bg-cream/90" />}
-      </span>
-    </span>
-  );
-  if (isShutter) {
+/** Center tab: goes to the camera, and is the shutter (or the ✓ that saves a shot) once you're there. */
+function CameraTab({ shutter, onHome, dark }: { shutter: NavShutter | null; onHome: boolean; dark: boolean }) {
+  if (onHome && shutter) {
+    const save = shutter.kind === 'save';
+    const face: ShutterFaceKind = save ? (shutter.ready ? 'saveArmed' : shutter.arming ? 'arming' : 'saveInert') : shutter.ready ? 'cocked' : 'hollow';
     return (
       <div className="-mt-7 flex flex-1 justify-center">
-        <button type="button" onClick={shutter.fire} aria-label={shutter.label}>{face(shutter.ready)}</button>
+        <button
+          type="button"
+          onClick={shutter.fire}
+          aria-label={shutter.label}
+          aria-disabled={save && !shutter.ready ? true : undefined}
+          className="grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 ring-body transition-transform active:scale-90 aria-disabled:active:scale-100"
+        >
+          <ShutterFace face={face} ringed />
+        </button>
       </div>
     );
   }
   return (
     <NavLink to="/" end aria-label="Camera" className="-mt-7 flex flex-1 justify-center">
-      {face(true)}
+      <span className={cx('grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 transition active:scale-90', dark ? 'ring-body' : 'ring-paper')}>
+        <span className="grid size-[54px] place-items-center rounded-full bg-coral ring-2 ring-cream/80">
+          <span className="size-5 rounded-full bg-cream/90" />
+        </span>
+      </span>
     </NavLink>
   );
 }
@@ -72,7 +84,9 @@ function CameraTab({ shutter, onHome }: { shutter: NavShutter | null; onHome: bo
 export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
   const loc = useLocation();
   const onHome = loc.pathname === '/';
-  const dark = onHome && !!shutter;
+  // dark whenever the home camera is up (it takes over toasts), also in landscape where it keeps its own shutter
+  const cameraUp = useToastsSunk();
+  const dark = onHome && (!!shutter || cameraUp);
   const { data: notes } = useNotifications();
   const unread = notes.filter((n) => !n.read).length;
   return (
@@ -83,7 +97,7 @@ export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
     >
       <div className="mx-auto flex h-[var(--nav-h)] max-w-lg items-center">
         <Tab to="/groups" label="Groups" icon={<UsersRound className="size-[22px]" />} dark={dark} />
-        <CameraTab shutter={shutter} onHome={onHome} />
+        <CameraTab shutter={shutter} onHome={onHome} dark={dark} />
         <Tab to="/notifications" label="Activity" icon={<Bell className="size-[22px]" />} badge={unread} dark={dark} />
       </div>
     </nav>
@@ -100,12 +114,14 @@ export function ProfileButton({ className }: { className?: string }) {
   );
 }
 
+/** Hidden while the camera is up: its readout says it there, once. */
 export function OfflineBanner() {
   const online = useOnline();
-  if (online) return null;
+  const cameraUp = useToastsSunk();
+  if (online || cameraUp) return null;
   return (
     <div className="fixed inset-x-0 top-0 z-[65] flex items-center justify-center gap-2 bg-ink px-4 pb-2 pt-safe text-sm font-medium text-cream" role="status">
-      <WifiOff className="size-4" /> You’re offline — FilmRoll needs a connection to save photos.
+      <WifiOff className="size-4 shrink-0" /> You’re offline. Shots wait on your phone until you reconnect.
     </div>
   );
 }

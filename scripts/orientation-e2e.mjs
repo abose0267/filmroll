@@ -5,8 +5,10 @@ import { chromium, devices } from 'playwright-core';
 const BASE = 'https://localhost:5180';
 const OUT = process.argv[2] || 'e2e-screens';
 import('node:fs').then((fs) => fs.mkdirSync(OUT, { recursive: true }));
-const b = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
 const ctx = await b.newContext({ ...devices['iPhone 14'], ignoreHTTPSErrors: true, permissions: ['camera'] });
+// phones are asked to install before signing up; skip that screen as browser-e2e does
+await ctx.addInitScript(() => localStorage.setItem('filmroll:install-skip', '1'));
 const p = await ctx.newPage();
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));

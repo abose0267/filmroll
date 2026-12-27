@@ -1,4 +1,4 @@
-import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'motion/react';
 import { ChevronLeft, Loader2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -258,18 +258,35 @@ export function PageHeader({ title, back, right, sub, background, color }: { tit
 
 // ---------- toasts ----------
 interface Toast { id: number; text: string; tone: 'info' | 'error' }
+type ToastSink = (text: string, tone: Toast['tone']) => void;
 const ToastCtx = createContext<(text: string, tone?: Toast['tone']) => void>(() => undefined);
+const SinkCtx = createContext<{ set: (s: ToastSink | null) => void; active: boolean }>({ set: () => undefined, active: false });
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const shown = useRef(toasts);
+  shown.current = toasts;
+  const sink = useRef<ToastSink | null>(null);
+  const [sunk, setSunk] = useState(false);
   const push = useCallback((text: string, tone: Toast['tone'] = 'info') => {
+    if (sink.current) return sink.current(text, tone);
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-2), { id, text, tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
   }, []);
+  const setSink = useCallback((s: ToastSink | null) => {
+    sink.current = s;
+    setSunk(!!s);
+    if (!s) return;
+    // A toast still up from the previous screen moves into the sink rather than covering it.
+    const last = shown.current.at(-1);
+    setToasts([]);
+    if (last) s(last.text, last.tone);
+  }, []);
+  const sinkValue = useMemo(() => ({ set: setSink, active: sunk }), [setSink, sunk]);
   return (
     <ToastCtx.Provider value={push}>
-      {children}
+      <SinkCtx.Provider value={sinkValue}>{children}</SinkCtx.Provider>
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center gap-2 px-4 pt-safe" aria-live="polite">
         <AnimatePresence>
           {toasts.map((t) => (
@@ -288,6 +305,22 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     </ToastCtx.Provider>
   );
 }
+
+/**
+ * A screen with its own status line (the camera's readout) takes over every
+ * toast while it's mounted, so nothing pops up over it. Callers of useToast
+ * don't change; once the screen unmounts, toasts go back to the global stack.
+ */
+export function useToastSink(sink: ToastSink) {
+  const { set } = useContext(SinkCtx);
+  useEffect(() => {
+    set(sink);
+    return () => set(null);
+  }, [set, sink]);
+}
+
+/** True while a screen has taken over toasts (the global offline banner stays out of its way too). */
+export const useToastsSunk = () => useContext(SinkCtx).active;
 
 export const useToast = () => useContext(ToastCtx);
 

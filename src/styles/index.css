@@ -87,3 +87,12 @@ button, a, [role='button'] { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Note screen: with no room for the frame card (a short screen, the keyboard up) it goes,
+   and the status line shows the frame number instead, so Done always stays in view. */
+.note-stage { container: note-stage / size; }
+.note-frame-no { display: none; }
+@container note-stage (max-height: 467px) {
+  .note-card { display: none; }
+  .note-frame-no { display: inline; }
+}

@@ -212,7 +212,7 @@ try {
   await shot(alice.page, '06-camera-unwound');
   // the shutter won't fire until the film is wound
   await alice.page.getByRole('button', { name: /^Take photo/ }).click();
-  await alice.page.getByText('Wind the film first').waitFor();
+  await alice.page.getByRole('status').getByText('Wind the film to shoot').waitFor();
   log(!(await alice.page.getByLabel('Caption').isVisible()), 'shutter refuses to fire before winding');
   await wind(alice.page);
   await shot(alice.page, '06b-camera-wound');
@@ -240,16 +240,16 @@ try {
   // offline: the shot waits on the phone and uploads by itself when the connection returns
   console.log('Offline shot');
   await alice.ctx.setOffline(true);
-  await alice.page.getByText('Offline — shots will wait on your phone').waitFor();
+  await alice.page.getByText('Offline · shots wait on this phone').waitFor();
   await wind(alice.page);
   await alice.page.getByRole('button', { name: /^Take photo/ }).click();
-  await alice.page.getByText(/Offline — it’ll wait on your phone/).waitFor();
+  await alice.page.getByText('Kept on this phone · uploads later').waitFor();
   await noteAndDone(alice.page, 'Alice frame 2');
-  await alice.page.getByText(/1 waiting to upload/).waitFor({ timeout: 20000 });
+  await alice.page.getByText(/1 waiting on this phone/).waitFor({ timeout: 20000 });
   log(await alice.page.getByLabel('10 exposures left').count() > 0, 'offline: shot kept on the phone and already counted');
   await shot(alice.page, '08c-offline-waiting');
   await alice.ctx.setOffline(false);
-  await alice.page.getByText(/waiting to upload/).waitFor({ state: 'detached', timeout: 60000 });
+  await alice.page.getByText(/waiting (on this phone|shot)/).first().waitFor({ state: 'detached', timeout: 60000 });
   await alice.page.getByText(/offline shot is on the roll now/).waitFor({ timeout: 10000 });
   log(true, 'back online: the waiting shot uploaded by itself');
 
