@@ -6,7 +6,7 @@ import type { GroupDoc } from '@shared/types';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/components/ui';
 import { Shot } from './shot';
-import { listQueued, removeQueued, updateQueued } from './queue';
+import { QUEUE_EVENT, listQueued, orphaned, removeQueued, updateQueued } from './queue';
 import { listenForeground } from './push';
 
 let running = false;
@@ -22,7 +22,8 @@ export async function syncQueue(uid: string): Promise<{ saved: number; lost: num
   if (running || !navigator.onLine) return out;
   running = true;
   try {
-    for (const q of await listQueued(uid)) {
+    // journal entries of shots still live in an open tab (this one or another) aren't ours to send
+    for (const q of await orphaned(await listQueued(uid))) {
       const s = new Shot({
         uid, groupId: q.groupId, rollId: q.rollId, preset: q.preset, dateStamp: false, capturedAt: q.capturedAt,
         processed: q.photo, requestId: q.requestId, queued: true, encrypt: q.encrypt ?? (await groupEncrypts(q.groupId)), onChange: () => undefined,
@@ -34,9 +35,11 @@ export async function syncQueue(uid: string): Promise<{ saved: number; lost: num
       if (snap.state === 'saved' || /already added/i.test(snap.error ?? '')) {
         await removeQueued(q.id);
         out.saved++;
-      } else if (s.networkFailure) {
-        await updateQueued({ ...q, attempts: q.attempts + 1 });
-        break; // still offline-ish: try again later
+      } else if (s.networkFailure || (!snap.lost && s.retryable && q.attempts < 50)) {
+        // still offline-ish, or the server is having a moment: try again later
+        const { owner: _owner, ...rest } = q;
+        await updateQueued({ ...rest, attempts: q.attempts + 1 });
+        break;
       } else {
         // the roll filled up or developed meanwhile, or the shot is too old: it can't go anywhere
         await removeQueued(q.id);
@@ -61,13 +64,22 @@ export function QueueSync() {
       });
     run();
     const onVis = () => !document.hidden && run();
+    // a shot that just joined the queue while there is signal goes up right away (not on the next tick)
+    let soon: ReturnType<typeof setTimeout> | undefined;
+    const onQueue = () => {
+      clearTimeout(soon);
+      soon = setTimeout(() => navigator.onLine && run(), 800);
+    };
     addEventListener('online', run);
+    addEventListener(QUEUE_EVENT, onQueue);
     document.addEventListener('visibilitychange', onVis);
-    const t = setInterval(run, 60_000);
+    const t = setInterval(run, 20_000);
     return () => {
       removeEventListener('online', run);
+      removeEventListener(QUEUE_EVENT, onQueue);
       document.removeEventListener('visibilitychange', onVis);
       clearInterval(t);
+      clearTimeout(soon);
     };
   }, [user, toast]);
   return null;

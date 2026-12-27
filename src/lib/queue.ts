@@ -23,11 +23,38 @@ export interface QueuedShot {
   attempts: number;
   /** Seal it before upload (the group uses end-to-end encryption). */
   encrypt?: boolean;
+  /**
+   * Set while a shot is still live on the page that took it (the undo window, or saving after Done):
+   * that page's id. The record is the shot's journal, so a reload or a closed tab can't lose it.
+   * Older versions ignore the field and simply upload it.
+   */
+  owner?: string;
+}
+
+/** This page load. Journal records it owns are the camera's own business, not "waiting" shots. */
+export const PAGE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+/** The Web Lock a live shot holds, so other tabs (and the next page load) know whether its owner is gone. */
+export const shotLock = (id: string) => `filmroll-shot-${id}`;
+
+/** Journal records whose page is gone (its lock was released) are ordinary waiting shots. */
+export async function orphaned(items: QueuedShot[]): Promise<QueuedShot[]> {
+  const owned = items.filter((q) => q.owner && q.owner !== PAGE_ID);
+  if (!owned.length) return items.filter((q) => q.owner !== PAGE_ID);
+  let held = new Set<string>();
+  try {
+    const s = await navigator.locks?.query();
+    held = new Set((s?.held ?? []).map((l) => l.name ?? ''));
+  } catch {
+    /* no Web Locks: treat other pages' records as orphaned */
+  }
+  return items.filter((q) => q.owner !== PAGE_ID && !(q.owner && held.has(shotLock(q.id))));
 }
 
 const DB = 'filmroll';
 const STORE = 'queue';
-const EVENT = 'filmroll:queue';
+export const QUEUE_EVENT = 'filmroll:queue';
+const EVENT = QUEUE_EVENT;
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -73,6 +100,14 @@ export async function updateQueued(item: QueuedShot): Promise<void> {
   await tx('readwrite', (s) => s.put(item));
 }
 
+export async function getQueued(id: string): Promise<QueuedShot | undefined> {
+  try {
+    return (await tx('readonly', (s) => s.get(id))) as QueuedShot | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function removeQueued(id: string): Promise<void> {
   await tx('readwrite', (s) => s.delete(id));
   changed();
@@ -84,7 +119,8 @@ export function useQueue(uid: string | undefined): QueuedShot[] {
   useEffect(() => {
     if (!uid) return;
     let alive = true;
-    const load = () => listQueued(uid).then((q) => alive && setItems(q));
+    // the camera counts its own live shots; everything else (other tabs' too) is waiting
+    const load = () => listQueued(uid).then((q) => alive && setItems(q.filter((x) => x.owner !== PAGE_ID)));
     load();
     addEventListener(EVENT, load);
     return () => {
@@ -97,6 +133,17 @@ export function useQueue(uid: string | undefined): QueuedShot[] {
 
 export function notifyQueueChanged() {
   changed();
+}
+
+/** IndexedDB refused the write because the phone's storage is full. */
+export function isQuotaError(e: unknown): boolean {
+  const n = (e as { name?: string } | null)?.name ?? '';
+  return n === 'QuotaExceededError' || n === 'NS_ERROR_DOM_QUOTA_REACHED';
+}
+
+/** Server hiccups worth trying again later (5xx, timeouts), as opposed to a definite no. */
+export function isRetryable(code: string, message: string): boolean {
+  return isNetworkError(code, message) || ['functions/internal', 'functions/unknown', 'functions/unavailable', 'functions/deadline-exceeded', 'internal', 'unknown'].includes(code);
 }
 
 /** Errors that mean "no connection" rather than "the server said no". */

@@ -31,7 +31,7 @@ export function useReadout() {
   const say = useCallback((text: string, tone: ReadoutEvent['tone'] = 'info', detail?: string) => {
     clearTimeout(timer.current);
     const id = Date.now() + Math.random();
-    setEvent({ id, text, tone, detail });
+    setEvent({ id, text, tone, detail: detail && detail !== text ? detail : undefined });
     timer.current = setTimeout(() => setEvent((e) => (e?.id === id ? null : e)), tone === 'error' ? ERROR_MS : EVENT_MS);
   }, []);
   const clear = useCallback(() => {

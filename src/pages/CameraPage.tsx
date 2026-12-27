@@ -11,6 +11,7 @@ import { ProfileButton, useNavShutter } from '@/components/AppShell';
 import { DisposableCamera, FilmStrip } from '@/components/film';
 import { errorMessage } from '@/lib/api';
 import { decode } from '@/lib/image';
+import { warmFilm } from '@/lib/film';
 import { Shot, type ShotSnapshot } from '@/lib/shot';
 import { useQueue } from '@/lib/queue';
 import { WindWheel } from '@/components/WindWheel';
@@ -35,6 +36,7 @@ function viewfinderFilter(roll: RollDoc): string {
 }
 
 /** The readout after Done (one line each, 40 characters at most; the counter already shows what's left). */
+const STORAGE_FULL = 'Phone storage full. Shot not kept.';
 const SAVED = ['One more memory captured.', 'Safely tucked away.', 'Click. That one’s on the roll.', 'Saved for later. No peeking!'];
 
 function readPref(key: string, fallback: boolean) {
@@ -344,24 +346,44 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     else stopStream();
   }, [stage, facing, startStream, stopStream]);
   useEffect(() => stopStream, [stopStream]);
+  // load the film worker now, so a shot taken offline later can still be developed on the phone
+  useEffect(warmFilm, []);
 
-  /** Save whatever is in flight (used when leaving or backgrounding the app). */
+  /**
+   * Save whatever is in flight (leaving the screen, backgrounding, closing the tab). Leaving isn't
+   * undoing: the shot goes on the roll, or stays on this phone if it can't get there now.
+   */
   const flush = useCallback(() => {
     const s = shot.current;
     if (!s || s.snapshot.state === 'cancelled' || s.snapshot.state === 'saved') return;
-    s.commit().then(() => s.saveNote()).catch(() => undefined);
+    s.persistNote();
+    s.commitOrKeep().then(() => s.saveNote()).catch(() => undefined);
   }, []);
 
-  // Pause the camera when the app is backgrounded; never lose a shot in flight.
+  // Pause the camera when the app is backgrounded (the camera light goes off); never lose a shot in flight.
   useEffect(() => {
+    // A reload or a closed tab also goes hidden first: the shot's journal keeps it then, and the next
+    // launch uploads it. Deferring the flush means it only runs when the page lives on (backgrounded),
+    // so the two never race to add the same shot.
+    let later: ReturnType<typeof setTimeout> | undefined;
     const onVis = () => {
       if (document.hidden) {
         stopStream();
-        flush();
+        shot.current?.persistNote();
+        later = setTimeout(flush, 0);
       } else if (stage === 'camera') void startStream(facing);
     };
+    const onHide = () => {
+      stopStream();
+      shot.current?.persistNote();
+    };
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      removeEventListener('pagehide', onHide);
+      clearTimeout(later);
+    };
   }, [stage, facing, startStream, stopStream, flush]);
   useEffect(() => flush, [flush]);
 
@@ -376,7 +398,7 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     const t = setTimeout(() => {
       const left = Math.max(0, undoLeft - 0.1);
       setUndoLeft(left);
-      if (left === 0) void shot.current?.commit();
+      if (left === 0) void shot.current?.commitOrKeep();
     }, 100);
     return () => clearTimeout(t);
   }, [stage, undoLeft]);
@@ -406,7 +428,8 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
       onChange: (x) => {
         if (shot.current !== s) return;
         setSnap(x);
-        setHeld(x.state === 'cancelled' || (x.state === 'failed' && x.lost) ? null : x.state === 'saved' ? { id, roll: x.remaining ?? 0 } : x.state === 'queued' ? { id, queue: waitingRef.current } : { id });
+        setHeld(x.state === 'cancelled' || (x.state === 'failed' && (x.lost || x.storageFull)) ? null : x.state === 'saved' ? { id, roll: x.remaining ?? 0 } : x.state === 'queued' ? { id, queue: waitingRef.current } : { id });
+        if (x.storageFull) say(STORAGE_FULL, 'error');
       },
     });
     shot.current = s;
@@ -497,30 +520,24 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
       settled = true;
       if (claim) setSaving((list) => (c ? list.map((x) => (x.id === claim.id ? c : x)) : list.filter((x) => x.id !== claim.id)));
     };
+    const wasQueued = s.snapshot.state === 'queued';
     (async () => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (attempt) {
-          await new Promise((r) => setTimeout(r, 1500 * attempt));
-          s.retry();
-        }
-        await s.commit();
-        if (s.networkFailure) await s.toQueue(); // no connection: keep it on the phone
-        const snap = s.snapshot;
-        if (snap.state === 'queued') {
-          // now counted as "waiting" (it may have joined the queue on the note screen already)
-          settle(claim?.queue != null ? claim : claim && { id: claim.id, queue: waitingRef.current });
-          say('No signal. Kept on this phone for now.');
-          return;
-        }
-        if (snap.state === 'saved') {
-          settle(claim && { id: claim.id, roll: snap.remaining ?? 0 }); // the roll itself counts this shot once it updates
-          await s.saveNote().catch((e) => say('Shot saved, but its note didn’t.', 'error', errorMessage(e)));
-          return;
-        }
-        if (snap.state !== 'failed' || snap.lost) break;
-      }
+      // no signal, or a server hiccup that outlasts the retries: it's kept on the phone and uploads by itself
+      await s.commitOrKeep();
       const snap = s.snapshot;
-      if (snap.state === 'failed') say(snap.lost ? 'Someone took the last frame first.' : 'A shot didn’t save. Check your signal.', 'error', snap.error ?? undefined);
+      if (snap.state === 'queued') {
+        // now counted as "waiting" (it may have joined the queue on the note screen already)
+        settle(claim?.queue != null ? claim : claim && { id: claim.id, queue: waitingRef.current });
+        await s.saveNote().catch(() => undefined);
+        if (!wasQueued || !navigator.onLine) say(navigator.onLine ? 'Kept on this phone. Uploading soon.' : 'No signal. Kept on this phone for now.');
+        return;
+      }
+      if (snap.state === 'saved') {
+        settle(claim && { id: claim.id, roll: snap.remaining ?? 0 }); // the roll itself counts this shot once it updates
+        await s.saveNote().catch((e) => say('Shot saved, but its note didn’t.', 'error', errorMessage(e)));
+        return;
+      }
+      if (snap.state === 'failed') say(snap.storageFull ? STORAGE_FULL : snap.lost ? 'Someone took the last frame first.' : 'A shot didn’t save. Check your signal.', 'error', snap.error ?? undefined);
     })().finally(() => !settled && settle(null));
   }
 
@@ -537,7 +554,7 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
     // the counter already took this shot off at the shutter
     if (remaining <= 0) return setStage('last');
     setStage('camera');
-    if (offlineShot || !navigator.onLine) return; // the background save says it's kept on the phone
+    if (offlineShot || !navigator.onLine || s.snapshot.state === 'queued' || s.snapshot.state === 'failed') return; // the background save says where it is
     say(remaining <= 3 ? (remaining === 1 ? 'Last one. Make it count.' : `${remaining} left. Make them count.`) : SAVED[frameNo % SAVED.length]);
   }
 
@@ -550,7 +567,19 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
   const status = snap?.state;
   const committed = status === 'committing' || status === 'saved';
   const shutterReady = wound && stage === 'camera' && remaining > 0;
-  const saveReady = armed && status !== 'failed';
+  // The shot can't be saved: someone took the last frame, or the phone had no room to keep it.
+  const gone = status === 'failed' && !!(snap?.lost || snap?.storageFull);
+  const saveReady = armed && !gone;
+  // The note screen tells the truth about where the shot is (a dropped signal is not an error).
+  const keptOffline = status !== 'saved' && !gone && (offlineShot || !online || !!snap?.network);
+  const noteStatus = snap?.lost ? <span className="text-[#F2A08F]">Someone took the last frame first.</span>
+    : snap?.storageFull ? <span className="text-[#F2A08F]">{STORAGE_FULL}</span>
+    : keptOffline ? 'Kept on this phone · uploads later'
+    : status === 'queued' || status === 'failed' ? 'Kept on this phone. Uploading soon.'
+    : status === 'saved' ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> On the roll</span>
+    : status === 'committing' ? 'Saving to the roll…'
+    : (snap?.progress ?? 0) >= 1 ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> Tucked away</span>
+    : `Tucking it away… ${Math.round((snap?.progress ?? 0) * 100)}%`;
   const [picking, setPicking] = useState(false);
   const canSwitch = stage === 'camera' && (choices.length > 1 || (choices.length === 1 && choices[0].roll.id !== roll.id));
 
@@ -561,7 +590,7 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
   const fire = useCallback(() => pressRef.current(), []);
   useNavShutter(
     !navShutter ? null
-      : stage === 'note' ? { kind: 'save', ready: saveReady, arming: !armed && status !== 'failed', label: 'Save this shot', fire }
+      : stage === 'note' ? { kind: 'save', ready: saveReady, arming: !armed && !gone, label: 'Save this shot', fire }
       : { kind: 'shutter', ready: shutterReady, label: stage === 'last' ? 'No exposures left' : wound ? 'Take photo' : 'Take photo (wind the film first)', fire },
   );
 
@@ -718,13 +747,9 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
                 <div className="flex min-h-11 items-center justify-between gap-3">
                   <p className="text-sm text-cream/70">
                     <span className="note-frame-no font-mono text-amber">{frame} · </span>
-                    {offlineShot && status !== 'failed' ? 'Kept on this phone · uploads later'
-                      : status === 'failed' ? <span className="text-[#F2A08F]">{snap?.lost ? 'Someone took the last frame first.' : snap?.error}</span>
-                      : status === 'saved' ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> On the roll</span>
-                      : status === 'committing' ? 'Saving to the roll…'
-                      : `Tucking it away… ${Math.round((snap?.progress ?? 0) * 100)}%`}
+                    {noteStatus}
                   </p>
-                  {!committed && status !== 'failed' && undoLeft > 0 && (
+                  {!committed && !gone && undoLeft > 0 && (
                     <button onClick={undo} aria-label={`Undo, ${Math.ceil(undoLeft)} seconds left`} className="relative flex h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-full bg-white/10 px-4 text-sm font-semibold active:bg-white/20">
                       <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${(undoLeft / UNDO_SECONDS) * 100}%` }} />
                       <RotateCcw className="relative size-4" /> <span className="relative">Undo {Math.ceil(undoLeft)}</span>
@@ -737,7 +762,7 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
                   <TextInput
                     value={location}
                     onChange={(e) => setLocation(e.target.value.slice(0, LIMITS.location))}
-                    onKeyDown={(e) => e.key === 'Enter' && status !== 'failed' && done()}
+                    onKeyDown={(e) => e.key === 'Enter' && !gone && done()}
                     enterKeyHint="done"
                     placeholder="Location (optional)"
                     aria-label="Location"
@@ -750,10 +775,8 @@ export function Camera({ roll, group, choices, onPick, embedded }: { roll: RollD
                 </p>
               </div>
               <div className="mt-3 shrink-0">
-                {status === 'failed' && snap?.lost ? (
+                {gone ? (
                   <button className={SLOT_PRIMARY} onClick={() => { shot.current = null; setStage(remaining > 0 ? 'camera' : 'last'); }}>Back to the camera</button>
-                ) : status === 'failed' ? (
-                  <button className={SLOT_PRIMARY} onClick={() => { shot.current?.retry(); void shot.current?.commit(); }}>Try again</button>
                 ) : (
                   // on the home tab the coral ✓ below is the hero; Done is its quieter, readable twin
                   <button className={navShutter ? SLOT_QUIET : SLOT_PRIMARY} onClick={done}>
