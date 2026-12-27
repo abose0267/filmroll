@@ -384,7 +384,7 @@ try {
   await shot(bob.page, '14-viewer');
   await bob.page.getByRole('button', { name: 'React 🥹' }).click();
   await bob.page.locator('button:has(svg.lucide-message-circle)').click();
-  await bob.page.getByLabel('Comment').fill('Is that the place on 5th?');
+  await bob.page.getByRole('textbox', { name: 'Comment' }).fill('Is that the place on 5th?');
   await bob.page.getByRole('button', { name: 'Send' }).click();
   await bob.page.getByText('Is that the place on 5th?').waitFor();
   await shot(bob.page, '15-comments');

@@ -889,13 +889,6 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         return null;
     }
   };
-  // a notice appearing is said once
-  const noticeKey = !rollOpen ? `roll-${roll.status}` : camState === 'live' || camState === 'starting' ? '' : camState;
-  useEffect(() => {
-    if (!noticeKey) return;
-    const h = document.querySelector('[data-notice] p')?.textContent;
-    if (h) announce(h);
-  }, [noticeKey, announce]);
 
   const dateStamp = roll.dateStamp && live && (
     <span
@@ -934,7 +927,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         aria-label="Viewfinder"
       />
       {camState === 'starting' && rollOpen && <p className="absolute inset-0 grid place-items-center text-sm text-cream/70">Warming up the camera…</p>}
-      {notice(small)}
+      {/* the notice slot is a live region of its own, so a notice appearing is said once */}
+      <div aria-live="polite" className="pointer-events-none absolute inset-0 [&>*]:pointer-events-auto">{notice(small)}</div>
       {/* frame guides */}
       <div className="pointer-events-none absolute inset-3 rounded-[14px] border border-white/15" />
       <div className="pointer-events-none absolute inset-0 rounded-[22px] shadow-[inset_0_0_60px_rgba(0,0,0,0.55)]" />
