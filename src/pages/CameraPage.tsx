@@ -313,6 +313,24 @@ function useMedia(q: string) {
   return on;
 }
 
+/**
+ * A scroll box that fades its bottom edge while there's more below, so a row cut by the edge reads
+ * as "scroll for more", not as broken (the note fields at large text on small phones). A callback ref.
+ */
+function scrollFade(el: HTMLElement | null) {
+  if (!el) return;
+  const check = () => el.toggleAttribute('data-more', el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+  check();
+  el.addEventListener('scroll', check, { passive: true });
+  const ro = new ResizeObserver(check);
+  ro.observe(el);
+  for (const c of el.children) ro.observe(c);
+  return () => {
+    el.removeEventListener('scroll', check);
+    ro.disconnect();
+  };
+}
+
 /** The time, ticking while the camera is up (for the develop clock). */
 function useNow(ms: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -650,6 +668,16 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     return () => clearTimeout(t);
   }, [noteShown, stage]);
 
+  // The portrait note stage's height in text lines: under 17em (large text on a small phone) the caption takes one row.
+  const [tightNote, setTightNote] = useState(false);
+  useEffect(() => {
+    const el = noteRef.current;
+    if (stage !== 'note' || !el || viewportLandscape) return;
+    const ro = new ResizeObserver(() => setTightNote(el.clientHeight < 17 * parseFloat(getComputedStyle(el).fontSize)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stage, viewportLandscape]);
+
   // Focus: the note's region after the shutter (no keyboard popping up); the shutter after Done or Undo.
   const focusShutter = useRef(false);
   useEffect(() => {
@@ -959,9 +987,9 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     : snap?.storageFull ? <span className="text-[#F2A08F]">{STORAGE_FULL}</span>
     : keptOffline ? (snap?.kept ? 'Kept on this phone · uploads later' : 'Keeping it on this phone…')
     : status === 'queued' || status === 'failed' ? 'Kept on this phone. Uploading soon.'
-    : status === 'saved' ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> On the roll</span>
+    : status === 'saved' ? <span className="text-cream"><span className="whitespace-nowrap"><Check className="mr-1 inline size-4 align-[-3px] text-amber" />On</span> the roll</span>
     : status === 'committing' ? 'Saving to the roll…'
-    : (snap?.progress ?? 0) >= 1 ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> Tucked away</span>
+    : (snap?.progress ?? 0) >= 1 ? <span className="text-cream"><span className="whitespace-nowrap"><Check className="mr-1 inline size-4 align-[-3px] text-amber" />Tucked</span> away</span>
     // never "100%" while it isn't done: that's "Tucked away"
     : `Tucking it away… ${Math.min(99, Math.floor((snap?.progress ?? 0) * 100))}%`;
   const [picking, setPicking] = useState(false);
@@ -996,6 +1024,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const live = camState === 'live';
   const frame = String(frameNo).padStart(2, '0');
   const fallbackLabel = coarse ? 'Use the phone’s camera instead' : 'Choose a photo taken just now';
+  const fallbackShort = coarse ? 'Use phone camera' : 'Choose a photo';
   const openChooser = () => nativeInput.current?.click();
   const tryAgain = () => void startStream(facing);
   const standalone = typeof matchMedia !== 'undefined' && (matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
@@ -1037,15 +1066,15 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       case 'prompt':
         return <CameraNotice kind="prompt" small={small} heading="FilmRoll needs your camera to take shots." body="Nobody sees them till the roll develops." primary={{ label: 'Turn on camera', onClick: () => { setAsked(true); } }} />;
       case 'denied':
-        return <CameraNotice kind="denied" small={small} heading="Camera is off for FilmRoll." hint={deniedHint(navigator.userAgent, standalone)} primary={{ label: fallbackLabel, onClick: openChooser }} secondary={{ label: 'Try again', onClick: tryAgain }} />;
+        return <CameraNotice kind="denied" small={small} heading="Camera is off for FilmRoll." hint={deniedHint(navigator.userAgent, standalone)} primary={{ label: fallbackLabel, short: fallbackShort, onClick: openChooser }} secondary={{ label: 'Try again', onClick: tryAgain }} />;
       case 'none':
-        return <CameraNotice kind="none" small={small} heading="No camera found on this device." primary={{ label: fallbackLabel, onClick: openChooser }} />;
+        return <CameraNotice kind="none" small={small} heading="No camera found on this device." primary={{ label: fallbackLabel, short: fallbackShort, onClick: openChooser }} />;
       case 'busy':
         return <CameraNotice kind="busy" small={small} heading="Your camera is busy in another app." body="Close the other app, then try again." primary={{ label: 'Try again', onClick: tryAgain }} />;
       case 'stopped':
         return <CameraNotice kind="stopped" small={small} heading="Camera stopped." primary={{ label: 'Tap to restart', onClick: tryAgain }} />;
       case 'unsupported':
-        return <CameraNotice kind="unsupported" small={small} heading="This browser can’t open the camera." body="You can still shoot with your phone’s camera." primary={{ label: fallbackLabel, onClick: openChooser }} />;
+        return <CameraNotice kind="unsupported" small={small} heading="This browser can’t open the camera." body="You can still shoot with your phone’s camera." primary={{ label: fallbackLabel, short: fallbackShort, onClick: openChooser }} />;
       default:
         return null;
     }
@@ -1100,9 +1129,12 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
           <span className={cx(DISC, flash ? 'bg-amber text-body' : DISC_OFF)}>{flash ? <Zap className="size-5" style={turn} /> : <ZapOff className="size-5" style={turn} />}</span>
         </button>
       )}
-      <button className={cx(CORNER, 'right-1.5')} onClick={() => { setSound(!sound); writePref('sound', !sound); }} aria-pressed={sound} aria-label="Sound">
-        <span className={cx(DISC, sound ? 'bg-cream text-body' : DISC_OFF)}>{sound ? <Volume2 className="size-5" style={turn} /> : <VolumeX className="size-5" style={turn} />}</span>
-      </button>
+      {/* behind a notice neither does anything (no live camera), and the notice needs the room */}
+      {!noticeUp && (
+        <button className={cx(CORNER, 'right-1.5')} onClick={() => { setSound(!sound); writePref('sound', !sound); }} aria-pressed={sound} aria-label="Sound">
+          <span className={cx(DISC, sound ? 'bg-cream text-body' : DISC_OFF)}>{sound ? <Volume2 className="size-5" style={turn} /> : <VolumeX className="size-5" style={turn} />}</span>
+        </button>
+      )}
       <AnimatePresence>{blink && <motion.div className="absolute inset-0 bg-black" initial={{ opacity: 1 }} animate={{ opacity: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />}</AnimatePresence>
     </div>
   );
@@ -1150,13 +1182,18 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   // ---------- the stages ----------
   const fade = reduce ? { duration: 0 } : { duration: 0.12 };
   const cameraExit = { opacity: 0, transition: reduce ? { duration: 0 } : { delay: 0.12, duration: 0.1 } };
+  // one row for the caption when the note stage is very short (large text on a small phone), so every
+  // row of fields fits whole above Done instead of one showing half-cut
+  const noteSlim = (land: boolean) => land || tightNote;
   const noteFields = (land: boolean) => (
     <>
-      <div className="flex min-h-11 shrink-0 items-center justify-between gap-3">
-        <p className="min-w-0 text-sm text-cream/70">
-          {group.settings.e2ee && land && <Lock className="mr-1 inline size-4 align-[-3px] text-cream/60" aria-label="End-to-end encrypted" />}
-          <span className="note-frame-no font-mono text-amber">{frame} · </span>
-          {noteStatus}
+      {/* the status wraps as words beside its frame number (never a number alone on a line); with no
+          room for Undo beside it at very large text, Undo goes under it */}
+      <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="flex min-w-0 flex-[1_1_4.5rem] items-baseline text-sm text-cream/70">
+          {group.settings.e2ee && <Lock className={cx('mr-1 inline size-4 shrink-0 self-center text-cream/60', !land && 'note-lock')} aria-label="End-to-end encrypted" />}
+          <span className="note-frame-no shrink-0 whitespace-pre font-mono text-amber">{frame} · </span>
+          <span className="min-w-0">{noteStatus}</span>
         </p>
         {!committed && !gone && undoLeft > 0 && (
           <button onClick={undo} aria-label={`Undo, ${Math.ceil(undoLeft)} seconds left`} className="relative flex h-[44px] shrink-0 items-center gap-1.5 overflow-hidden rounded-full bg-white/10 px-4 text-sm font-semibold active:bg-white/20">
@@ -1175,13 +1212,13 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
             document.querySelector<HTMLInputElement>('input[aria-label="Location"]')?.focus();
           }
         }}
-        rows={land ? 1 : 2}
+        rows={noteSlim(land) ? 1 : 2}
         enterKeyHint="next"
-        placeholder={land ? 'Add a note (optional)' : 'Add a note to this shot (optional)'}
+        placeholder={land ? 'Add a note (optional)' : tightNote ? 'Add a note' : 'Add a note to this shot (optional)'}
         aria-label="Caption"
-        className={cx(FIELD, 'shrink-0', land && '!min-h-12 !py-3')}
+        className={cx(FIELD, 'shrink-0', noteSlim(land) && '!min-h-12 !py-3')}
       />
-      <div className="flex h-11 shrink-0 items-center gap-2">
+      <div className="note-loc flex h-11 shrink-0 items-center gap-2">
         <MapPin className="size-5 shrink-0 text-cream/50" aria-hidden />
         <TextInput
           value={location}
@@ -1192,7 +1229,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
           aria-label="Location"
           className={cx(FIELD, '!h-11 min-w-0 !py-2')}
         />
-        {profile?.city && !location && <button className="h-11 max-w-[40%] shrink-0 truncate rounded-full bg-white/10 px-3.5 text-sm font-semibold active:bg-white/20" onClick={() => setLocation(profile.city)}>{profile.city}</button>}
+        {profile?.city && !location && <button className="note-city h-11 max-w-[40%] shrink-0 truncate rounded-full bg-white/10 px-3.5 text-sm font-semibold active:bg-white/20" onClick={() => setLocation(profile.city)}>{profile.city}</button>}
       </div>
       {!land && (
         <p className="note-peek line-clamp-2 shrink-0 text-center text-xs text-cream/60">
@@ -1221,7 +1258,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     >
       <div className="absolute inset-x-2 top-1.5 h-2.5 sprockets-rect opacity-60" />
       <div className="absolute inset-x-2 bottom-1.5 h-2.5 sprockets-rect opacity-60" />
-      <span className="font-mono text-3xl text-amber">{frame}</span>
+      <span className="note-card-no font-mono text-amber">{frame}</span>
       <span className="note-card-word px-2 font-mono text-[12px] uppercase tracking-[0.2em] text-amber">undeveloped</span>
     </motion.div>
   );
@@ -1302,7 +1339,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     <div className={cx('note-land-cell grid h-full min-w-0 flex-1 items-center [container-type:size]', leftHand ? 'justify-items-start' : 'justify-items-end')}>
                       <div className="note-card-land contents">{card(frameShape === 'landscape' ? { width: 'min(100cqw, 133cqh, 360px)' } : { height: 'min(100cqh, 75cqw * 4 / 3)' })}</div>
                     </div>
-                    <div className="flex max-h-full w-[min(304px,calc((100%-16px)*0.68))] shrink-0 flex-col gap-2 overflow-y-auto">
+                    <div ref={scrollFade} className="scroll-fade flex max-h-full w-[min(304px,calc((100%-16px)*0.68))] shrink-0 flex-col gap-2 overflow-y-auto">
                       {noteFields(true)}
                       {doneSlot(!gone)}
                     </div>
@@ -1388,6 +1425,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     tabIndex={-1}
                     aria-label={noteLabel}
                     className="note-stage absolute inset-x-0 bottom-0 z-10 flex flex-col bg-body outline-none"
+                    data-tight={tightNote || undefined}
                     style={{ top: 'var(--vf-top)' }}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1, transition: fade }}
@@ -1401,7 +1439,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     </div>
                     {/* Done stays pinned last, so it can never end up under the tab bar; the fields scroll if space runs out */}
                     <div className={cx('mx-auto flex min-h-0 w-full max-w-md flex-col px-5', embedded ? 'pb-[36px]' : 'pb-safe')}>
-                      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">{noteFields(false)}</div>
+                      <div ref={scrollFade} className="scroll-fade flex min-h-0 flex-col gap-3 overflow-y-auto">{noteFields(false)}</div>
                       <div className="mt-3 shrink-0">{doneSlot(!!navShutter)}</div>
                     </div>
                   </motion.section>

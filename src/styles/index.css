@@ -99,8 +99,14 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
    and the status line shows the frame number instead, so Done always stays in view. */
 .note-stage { container: note-stage / size; }
 .note-frame-no { display: none; }
-/* a small card keeps just its frame number */
-@container (max-height: 150px) {
+/* portrait: the lock shows in the status line only once the "Encrypted" reminder has gone */
+.note-lock { display: none; }
+/* The card is its own container, so what's printed on it is sized by the card itself (not its slot):
+   the number scales with the card and stays clear of the sprocket rows (16 px from each edge),
+   and a small card keeps just its number. */
+.note-card { container-type: size; }
+.note-card-no { font-size: clamp(14px, 28cqh, 30px); line-height: 1; }
+@container (max-height: 120px) {
   .note-card-word { display: none; }
 }
 /* Portrait note: the card shows while its slot keeps about 88 px beside the fields and Done;
@@ -109,9 +115,22 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
 @container note-stage (max-height: 22em) {
   .note-card-cell { display: none; }
   .note-frame-no { display: inline; }
-}
-@container note-stage (max-height: 19em) {
+  /* no room for the card, no room for the reminder either (the lock stays, in the status line) */
   .note-peek { display: none; }
+  .note-lock { display: inline; }
+}
+
+/* a scroll box with more below fades its bottom 16 px (set by scrollFade) */
+.scroll-fade[data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+
+/* the Location row: with under 12em of width (large text on a small phone) the city chip goes, so
+   the field keeps room for its whole placeholder */
+.note-loc { container: note-loc / inline-size; }
+@container note-loc (max-width: 12em) {
+  .note-city { display: none; }
 }
 
 /* ---------- camera stage geometry ----------
@@ -169,9 +188,10 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
 /* Landscape note: the card goes when its cell is too narrow (the status line shows the frame number). */
 .note-card-land { display: contents; }
 /* below this the card's cell would be under 120 px wide: it goes, and the fields are centred */
-.note-land { container-type: inline-size; }
-@container (max-width: 423px) {
+.note-land { container: note-land / inline-size; }
+@container note-land (max-width: 423px) {
   .note-land-cell { display: none; }
+  .note-frame-no { display: inline; }
 }
 
 /* End of the roll: the film strip goes when the stage is short (large text, landscape).

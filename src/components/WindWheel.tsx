@@ -162,7 +162,8 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
       }}
     >
       {/* the amber glow asks to be wound: it breathes, holds steady while dragging and flares on a nudge */}
-      {!wound && (
+      {/* (behind a camera notice it rests: still usable, but it doesn't ask for attention) */}
+      {!wound && !calm && (
         <motion.div
           aria-hidden
           className={cx('pointer-events-none absolute inset-0 rounded-xl', GLOW)}
@@ -202,7 +203,7 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
               CHIP,
               'left-1/2 top-0 -translate-x-1/2',
               sideways ? 'w-5 justify-center px-0' : wound ? 'px-2' : 'gap-0.5 px-1.5',
-              wound ? 'bg-cream text-body' : 'text-amber ring-1 ring-inset ring-amber/80',
+              wound ? 'bg-cream text-body' : calm ? 'text-cream/50 ring-1 ring-inset ring-cream/20' : 'text-amber ring-1 ring-inset ring-amber/80',
             )}
             style={sideways ? turn : undefined}
             initial={{ opacity: 0 }}
