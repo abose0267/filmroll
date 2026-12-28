@@ -334,6 +334,11 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const reduce = useReducedMotion();
   const online = useOnline();
   useStatusBarColor('#2E2B29');
+  // the whole page is the camera's colour while it's up (no cream bands beside it on a tablet)
+  useEffect(() => {
+    document.body.classList.add('camera-up');
+    return () => document.body.classList.remove('camera-up');
+  }, []);
   const { user, profile } = useAuth();
   const queued = useQueue(user?.uid);
   const tutorialOpen = useTutorialOpen();
@@ -1209,7 +1214,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       <div className="absolute inset-x-2 top-1.5 h-2.5 sprockets-rect opacity-60" />
       <div className="absolute inset-x-2 bottom-1.5 h-2.5 sprockets-rect opacity-60" />
       <span className="font-mono text-3xl text-amber">{frame}</span>
-      <span className="px-2 font-mono text-[12px] uppercase tracking-[0.2em] text-amber">undeveloped</span>
+      <span className="note-card-word px-2 font-mono text-[12px] uppercase tracking-[0.2em] text-amber">undeveloped</span>
     </motion.div>
   );
   // the end of the roll; the film strip gives way when there isn't room (large text, landscape)
@@ -1296,7 +1301,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                 )}
                 {stage === 'last' && (
                   // under the title row and readout, which stay in view (counter 00)
-                  <motion.section key="last" className="absolute inset-x-0 z-10 bg-body" style={{ top: 'var(--vf-top)', height: 'var(--vf-h)' }} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }}>
+                  <motion.section key="last" className="absolute z-10 bg-body" style={{ top: 'var(--vf-top)', height: 'var(--vf-h)', left: bigLand ? 'var(--vf-x)' : 0, right: bigLand ? 'auto' : 0, width: bigLand ? 'var(--vf-w)' : undefined }} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }}>
                     {lastBlock}
                   </motion.section>
                 )}
@@ -1381,7 +1386,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
                     {/* the undeveloped frame: no preview, just like film. It shrinks to fit, and goes when there's no room. */}
-                    <div className="note-card-cell flex min-h-0 flex-1 items-center justify-center pb-4 [container-type:size]">
+                    {/* the card sits 8 px under the readout on both routes; any spare room goes below it */}
+                    <div className="note-card-cell flex min-h-0 flex-1 items-start justify-center pb-4 [container-type:size]">
                       {card(frameShape === 'landscape' ? { width: 'min(100cqw - 40px, 133cqh, 360px)' } : { height: 'min(100cqh, 280px)' })}
                     </div>
                     {/* Done stays pinned last, so it can never end up under the tab bar; the fields scroll if space runs out */}

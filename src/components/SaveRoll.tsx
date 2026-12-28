@@ -216,7 +216,7 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
 
   if (st.at === 'idle') {
     return (
-      <div className="space-y-2">
+      <div className="space-y-2" data-save-roll>
         {online ? (
           <Button variant="dark" className="w-full" icon={<Download className="size-5" />} onClick={() => void start(sorted)}>
             Save all {sorted.length}
@@ -279,7 +279,8 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
         )}
       </div>
       <div className="mt-1 h-2 overflow-hidden rounded-full bg-paper-2">
-        <div className="h-full rounded-full bg-coral-deep transition-[width] duration-200 motion-reduce:transition-none" style={{ width: `${Math.round(progress * 100)}%` }} />
+        {/* done is full at once (no slide that the "All N are on your phone" line could beat) */}
+        <div className={cx('h-full rounded-full bg-coral-deep', st.at !== 'all' && 'transition-[width] duration-200 motion-reduce:transition-none')} style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
       {action && (
         <Button variant="dark" className="mt-3 w-full" icon={st.at === 'ready' || st.at === 'saved' ? <Download className="size-5" /> : undefined} onClick={action.onClick}>

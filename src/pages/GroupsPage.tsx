@@ -164,9 +164,11 @@ export default function GroupsPage() {
 
 /** First thing a new account sees: start a group or join one. */
 export function NoGroups({ onJoin }: { onJoin: () => void }) {
+  // on a short phone a smaller camera keeps both buttons above the tab bar
+  const short = typeof matchMedia !== 'undefined' && matchMedia('(max-height: 619px)').matches;
   return (
     <EmptyState
-      art={<DisposableCamera preset="softPastel" width={220} />}
+      art={<DisposableCamera preset="softPastel" width={short ? 160 : 220} />}
       title="Your first roll is waiting"
       action={
         <div className="flex flex-col gap-2">

@@ -63,7 +63,9 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
   function advance(px: number) {
     if (done.current) return;
     setTravel((t) => {
-      const next = Math.min(WIND_DISTANCE, t + Math.abs(px));
+      // (a hair short counts as full: ten notches of 9.6 px add up to 95.999…)
+      const sum = t + Math.abs(px);
+      const next = sum >= WIND_DISTANCE - 0.5 ? WIND_DISTANCE : sum;
       const notch = Math.floor((next / WIND_DISTANCE) * NOTCHES);
       if (notch > lastNotch.current) {
         lastNotch.current = notch;

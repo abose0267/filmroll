@@ -117,7 +117,8 @@ export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
       className={cx('fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md transition-colors', dark ? 'border-white/5 bg-body' : 'border-line/70 bg-cream/95')}
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
-      <div className="mx-auto flex h-[var(--nav-h)] max-w-lg items-center">
+      {/* with the camera up the bar lines up with the camera's own 480 px column */}
+      <div className={cx('mx-auto flex h-[var(--nav-h)] items-center', dark ? 'max-w-[480px]' : 'max-w-lg')}>
         <Tab to="/groups" label="Groups" icon={<UsersRound className="size-[22px]" />} dark={dark} />
         <CameraTab shutter={shutter} onHome={onHome} dark={dark} />
         <Tab to="/notifications" label="Activity" icon={<Bell className="size-[22px]" />} badge={unread} dark={dark} />

@@ -38,6 +38,11 @@ body,
 body {
   margin: 0;
   background: var(--color-paper);
+  transition: background-color 150ms;
+}
+/* While the camera is up the whole page is the camera's body (tablets show no cream bands). */
+body.camera-up { background: var(--color-body); }
+body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -94,14 +99,18 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
    and the status line shows the frame number instead, so Done always stays in view. */
 .note-stage { container: note-stage / size; }
 .note-frame-no { display: none; }
+/* a small card keeps just its frame number */
+@container (max-height: 150px) {
+  .note-card-word { display: none; }
+}
 /* Portrait note: the card shows while its slot keeps about 88 px beside the fields and Done;
    below that its cell goes too, so the fields start right under the readout (no empty band).
    In em: larger text needs more room for the fields, so the card goes sooner. */
-@container note-stage (max-height: 25.5em) {
+@container note-stage (max-height: 22em) {
   .note-card-cell { display: none; }
   .note-frame-no { display: inline; }
 }
-@container note-stage (max-height: 22em) {
+@container note-stage (max-height: 19em) {
   .note-peek { display: none; }
 }
 
@@ -118,22 +127,26 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
 @property --ctl { syntax: '<length>'; inherits: true; initial-value: 88px; }
 
 /* Portrait: the stage sits between the top bar and the bottom (tab bar or screen edge).
-   --ctl is the control row under the viewfinder; --chip keeps room for the WIND chip above the wheel. */
+   --ctl is the control row under the viewfinder. --chip is where its first control starts, measured
+   up from the row's top (the WIND chip on Home sits 6 px above it; on /camera the row's controls
+   start inside it, so it's negative). The free space is split evenly above the readout and below
+   the frame (to that first control), with at least 8 px on each side. */
 .cam-body { container-type: size; }
 .cam-geo {
   --ctl: 88px;
-  --chip: 34px;
+  --chip: 6px;
   --side: 40px;
   --st-h: calc(100cqh - var(--ctl));
-  --vf-w: min(100cqw - var(--side), (var(--st-h) - 4px - 1.75rem - 8px - var(--chip)) * 0.75, 28rem);
+  --vf-w: min(100cqw - var(--side), (var(--st-h) - 16px - 1.75rem - 8px - var(--chip)) * 0.75, 28rem);
   --vf-h: calc(var(--vf-w) * 4 / 3);
-  --ro-top: max(4px, (var(--st-h) - var(--chip) - 1.75rem - 8px - var(--vf-h)) / 2);
+  --ro-top: max(8px, (var(--st-h) - var(--chip) - 1.75rem - 8px - var(--vf-h)) / 2);
   --vf-top: calc(var(--ro-top) + 1.75rem + 8px);
 }
-.cam-geo.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); }
-/* Short phones (320×568): a slimmer control row with the chip inside it, a full-width readout. */
-.cam-geo.cam-compact { --ctl: 82px; --chip: 6px; --side: 32px; }
-.cam-geo.cam-compact.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); }
+/* /camera: a 112 px row (16 px above its controls, 12 below) whose WIND chip starts 4 px into it */
+.cam-geo.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); --chip: -4px; }
+/* Short phones (320×568): a slimmer row (its chip 2 px into it), a full-width readout. */
+.cam-geo.cam-compact { --ctl: 82px; --chip: -2px; --side: 32px; }
+.cam-geo.cam-compact.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); --chip: -8px; }
 
 /* Landscape: the region between the rail and the control column. Title row, readout, then the
    4:3 viewfinder, centred as one group. On tablets and computers the control column sits 24 px

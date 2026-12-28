@@ -81,10 +81,20 @@ export default function AlbumPage() {
       <PageHeader back={`/g/${group.id}`} title={roll.name} sub={group.name} right={<Button size="sm" variant="ghost" icon={<Play className="size-4" />} onClick={() => setRevealing(true)} aria-label="Replay the reveal">Replay</Button>} />
       <div className="space-y-6 px-4 pt-2">
         <AlbumCover roll={roll} groupName={group.name} photos={photos} />
+        {/* right under the hero, so Save all is in reach without scrolling on a small phone */}
+        {photos.length > 0 && (
+          <div className="space-y-2">
+            {!pLoading && <SaveRoll gid={group.id} rid={roll.id} groupName={group.name} rollName={roll.name} photos={photos} />}
+            {canMakeRevealClip() && <ShareReveal roll={roll} groupName={group.name} photos={photos} />}
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2 text-center">
           {[
             [String(photos.length), photos.length === 1 ? 'memory' : 'memories'],
-            [String(Object.keys(roll.contributors).filter((u) => roll.contributors[u] > 0).length), 'photographers'],
+            ...(() => {
+              const n = Object.keys(roll.contributors).filter((u) => roll.contributors[u] > 0).length;
+              return [[String(n), n === 1 ? 'photographer' : 'photographers']];
+            })(),
             [PRESETS[roll.preset].code, PRESETS[roll.preset].name],
           ].map(([a, b]) => (
             <div key={b} className="rounded-2xl bg-cream px-2 py-3 shadow-soft">
@@ -94,12 +104,6 @@ export default function AlbumPage() {
           ))}
         </div>
         {roll.firstShotAt && <p className="text-center text-sm text-ink-soft">Shot {dateRange(roll.firstShotAt, roll.lastShotAt)}</p>}
-        {photos.length > 0 && (
-          <div className="space-y-2">
-            {!pLoading && <SaveRoll gid={group.id} rid={roll.id} groupName={group.name} rollName={roll.name} photos={photos} />}
-            {canMakeRevealClip() && <ShareReveal roll={roll} groupName={group.name} photos={photos} />}
-          </div>
-        )}
 
         {photos.length === 0 && !pLoading ? (
           <EmptyState title="An empty roll" action={<Link to={`/g/${group.id}/new-roll`}><Button>Start a new roll</Button></Link>}>Nobody took a shot this time. That’s okay — load another roll and try again.</EmptyState>
