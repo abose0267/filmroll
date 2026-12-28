@@ -54,8 +54,10 @@ export function InviteSheet({ group, isAdmin, open, onClose }: { group: GroupDoc
             disabled={!code}
             icon={<Copy className="size-5" />}
             onClick={async () => {
-              await navigator.clipboard.writeText(link);
-              toast('Copied!');
+              // some browsers and in-app webviews refuse the clipboard: say so, with the way that always works
+              const ok = await navigator.clipboard?.writeText(link).then(() => true, () => false);
+              if (ok) toast('Copied!');
+              else toast('Couldn’t copy. Long-press the link to copy it, or use Share link.', 'error');
             }}
           >
             Copy

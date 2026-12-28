@@ -8,6 +8,7 @@ import { db } from '@/lib/firebase';
 import { shotsRemaining } from '@shared/rolls';
 import type { GroupDoc, RollDoc } from '@shared/types';
 import { textOnTheme } from '@/lib/theme';
+import { useAuth } from '@/hooks/useAuth';
 import { formatInviteCode, normalizeInviteCode } from '@shared/validation';
 
 type Preview = Awaited<ReturnType<typeof api.previewInvite>>;
@@ -29,6 +30,13 @@ async function landing(groupId: string): Promise<{ to: string; left?: number }> 
   return { to: `/g/${groupId}` };
 }
 
+/** The people to name on the card: a member viewing their own group's invite isn't listed to themselves. */
+function othersOf(p: { memberNames: string[]; memberCount: number; alreadyMember?: boolean }, me: string | undefined): [string[], number] {
+  if (!p.alreadyMember || !me) return [p.memberNames, p.memberCount];
+  const i = p.memberNames.indexOf(me);
+  return [i < 0 ? p.memberNames : p.memberNames.filter((_, j) => j !== i), Math.max(0, p.memberCount - 1)];
+}
+
 /** "from Alma" for a group of one, "with Alma, Ben and 3 more" otherwise. */
 function peopleLine(names: string[], count: number): string {
   if (!names.length) return '';
@@ -45,6 +53,7 @@ export default function JoinPage() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(code ? null : 'That invite code doesn’t look right.');
   const [busy, setBusy] = useState(false);
+  const { profile } = useAuth();
 
   useEffect(() => {
     if (!code) return;
@@ -70,7 +79,7 @@ export default function JoinPage() {
             <p className="font-mono text-xs uppercase tracking-[0.25em] text-ink-faint">You’re invited to</p>
             <div className="w-full rounded-[26px] p-6 shadow-soft" style={{ background: t.bg, color: t.fg }}>
               <h1 className="font-display text-3xl font-semibold">{preview.name}</h1>
-              <p className={t.soft}>{peopleLine(preview.memberNames, preview.memberCount)}</p>
+              <p className={t.soft}>{peopleLine(...othersOf(preview, profile?.displayName))}</p>
             </div>
             <p className="font-mono text-sm text-ink-soft">{formatInviteCode(code!)}</p>
           </>

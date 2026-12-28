@@ -1503,12 +1503,13 @@ function LandControls({ ctl }: { ctl: LandCtl }) {
           {ctl.sw('', ctl.tiny ? 'size-[48px]' : 'size-[56px]')}
         </div>
       )}
-      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">{ctl.shutter(ctl.tiny ? 72 : 84)}</div>
+      {/* in tab order the wheel comes just before the shutter (wind, then shoot); placement keeps the look */}
       {ctl.stage === 'camera' && (
         <div className="absolute left-1/2 -translate-x-1/2" style={{ top: `calc(50% + ${half + gap}px)` }}>
           {ctl.wheel(true, ctl.tiny)}
         </div>
       )}
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">{ctl.shutter(ctl.tiny ? 72 : 84)}</div>
     </div>
   );
 }

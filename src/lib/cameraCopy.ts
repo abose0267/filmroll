@@ -12,6 +12,8 @@ const SHORT: Record<string, string> = {
   'Kept on this phone. Uploading soon.': 'Kept on phone. Uploading soon.',
   'Your offline shot is on the roll now.': 'Offline shot is on the roll.',
   'Your shot is on the roll now.': 'Your shot is on the roll.',
+  'A shot was lost when the app closed: your phone had no room to keep it. Its exposure is free again.': 'Shot lost: phone storage full.',
+  'A shot was lost when the app closed: it wasn’t kept in time. Its exposure is free again.': 'Shot lost as the app closed.',
   'Shot discarded, the exposure is back.': 'Discarded. The exposure is back.',
   'A shot didn’t save. Check your signal.': 'Shot didn’t save. Check signal.',
   'Someone took the last frame first.': 'Someone got the last frame.',
@@ -24,6 +26,8 @@ const PATTERNS: [RegExp, string][] = [
   [/^You’re in\. (\d+) (shots?) left on this roll\.$/, 'You’re in. $1 $2 left.'],
   [/^(\d+) offline shots are on the roll now\.$/, '$1 offline shots on the roll.'],
   [/^(\d+) shots are on the roll now\.$/, '$1 shots on the roll.'],
+  [/^(\d+) shots were lost when the app closed: your phone had no room to keep them\. .*$/, '$1 shots lost: phone full.'],
+  [/^(\d+) shots were lost when the app closed\. .*$/, '$1 shots lost as the app closed.'],
   [/^(Develops .+) · in \d+ days$/, '$1'],
   [/^Uploading (\d+) waiting (shots?)…$/, 'Uploading $1 $2…'],
 ];
@@ -46,6 +50,8 @@ const TINY: Record<string, string> = {
   'Kept on this phone. Uploading soon.': 'Kept · uploading soon',
   'Your offline shot is on the roll now.': 'Offline shot added.',
   'Your shot is on the roll now.': 'Shot added.',
+  'A shot was lost when the app closed: your phone had no room to keep it. Its exposure is free again.': 'Shot lost · phone full',
+  'A shot was lost when the app closed: it wasn’t kept in time. Its exposure is free again.': 'Shot lost.',
   'Shot discarded, the exposure is back.': 'Discarded. Frame back.',
   'A shot didn’t save. Check your signal.': 'Didn’t save. Signal?',
   'Someone took the last frame first.': 'Last frame taken.',
@@ -69,6 +75,7 @@ const TINY_PATTERNS: [RegExp, string][] = [
   [/^Uploading (\d+) waiting shots?…$/, 'Uploading $1…'],
   [/^(\d+) offline shots are on the roll now\.$/, '$1 offline shots added.'],
   [/^(\d+) shots are on the roll now\.$/, '$1 shots added.'],
+  [/^(\d+) shots were lost when the app closed.*$/, '$1 shots lost.'],
   [/^(\d+) left\. Make them count\.$/, '$1 left.'],
 ];
 export function tinyCopy(text: string): string {

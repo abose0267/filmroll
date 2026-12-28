@@ -288,14 +288,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={push}>
       <SinkCtx.Provider value={sinkValue}>{children}</SinkCtx.Provider>
       {/* while a screen takes the toasts, the stack isn't drawn at all: a toast moving into the readout leaves at once, with no exit animation */}
-      {!sunk && <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex flex-col items-center gap-2 px-4 pt-safe" aria-live="polite">
+      {/* just above the tab bar, never over a page's header (its Back button and title stay readable) */}
+      {!sunk && <div className="pointer-events-none fixed inset-x-0 z-[70] flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(var(--nav-h) + var(--safe-bottom) + 12px)' }} aria-live="polite">
         <AnimatePresence>
           {toasts.map((t) => (
             <motion.div
               key={t.id}
-              initial={{ y: -20, opacity: 0 }}
+              initial={{ y: 20, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              exit={{ y: -20, opacity: 0 }}
+              exit={{ y: 20, opacity: 0 }}
               className={cx('max-w-sm rounded-2xl px-4 py-3 text-sm font-medium shadow-soft', t.tone === 'error' ? 'bg-[#B5443A] text-cream' : 'bg-ink text-cream')}
             >
               {t.text}

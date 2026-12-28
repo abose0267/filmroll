@@ -5,7 +5,7 @@
  * tab, a full-page Back), the next launch develops the frame and queues it under the same request
  * id, so the exposure reserved at the press is settled by that upload.
  */
-import { PAGE_ID, enqueue, getQueued, shotLock } from './queue';
+import { PAGE_ID, enqueue, getQueued, isQuotaError, shotLock } from './queue';
 import type { PresetId } from '@shared/types';
 
 export interface RawShot {
@@ -89,9 +89,49 @@ export function holdShotLock(id: string): Promise<() => void> {
   });
 }
 
-/** Keep the frame on the phone. Best effort: with no room the shot still saves online. */
+/**
+ * A shot pressed but not (yet) kept on the phone: a synchronous mark, set before the frame's write and
+ * cleared once the frame (or, later, the shot) is safe. If the page dies with the mark still there (the
+ * phone had no room, or the write never landed), the next launch knows a shot was lost: it says so and
+ * gives back the exposure its reservation holds, instead of leaving it reserved for 15 minutes.
+ */
+const UNKEPT = 'filmroll:unkept:';
+export interface Unkept { uid: string; groupId: string; rollId: string; at: number; full?: boolean; owner: string }
+function setUnkept(id: string, u: Unkept) {
+  try {
+    localStorage.setItem(UNKEPT + id, JSON.stringify(u));
+  } catch {
+    /* ignore */
+  }
+}
+export function clearUnkept(id: string) {
+  try {
+    localStorage.removeItem(UNKEPT + id);
+  } catch {
+    /* ignore */
+  }
+}
+export function unkeptShots(): [string, Unkept][] {
+  const out: [string, Unkept][] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(UNKEPT)) out.push([k.slice(UNKEPT.length), JSON.parse(localStorage.getItem(k) ?? '{}') as Unkept]);
+    }
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
+/** Keep the frame on the phone. Best effort: with no room the shot still saves online (and stays marked unkept). */
 export function keepRaw(r: Omit<RawShot, 'owner'>): Promise<void> {
-  return tx('readwrite', (s) => s.put({ ...r, owner: PAGE_ID })).then(() => undefined, () => undefined);
+  const mark: Unkept = { uid: r.uid, groupId: r.groupId, rollId: r.rollId, at: Date.now(), owner: PAGE_ID };
+  setUnkept(r.id, mark);
+  return tx('readwrite', (s) => s.put({ ...r, owner: PAGE_ID })).then(
+    () => clearUnkept(r.id),
+    (e) => setUnkept(r.id, { ...mark, full: isQuotaError(e) }),
+  );
 }
 
 /** The canvas the shutter drew, as a JPEG for the journal. */
@@ -99,8 +139,15 @@ export function canvasBlob(c: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.95));
 }
 
+/** The frame isn't needed any more: the shot is safe elsewhere, saved, undone or lost (its unkept mark goes too). */
 export function dropRaw(id: string): Promise<void> {
+  clearUnkept(id);
   return tx('readwrite', (s) => s.delete(id)).then(() => undefined, () => undefined);
+}
+
+/** Whether the frame of this shot is kept on the phone. */
+export function hasRaw(id: string): Promise<boolean> {
+  return tx('readonly', (s) => s.getKey(id)).then((k) => k != null, () => false);
 }
 
 function listRaw(): Promise<RawShot[]> {
@@ -108,7 +155,7 @@ function listRaw(): Promise<RawShot[]> {
 }
 
 /** Runs `fn` only if no live page holds the shot's lock (and holds it meanwhile). */
-async function ifOrphaned(id: string, fn: () => Promise<void>) {
+export async function ifOrphaned(id: string, fn: () => Promise<void>) {
   if (!navigator.locks) return fn();
   await navigator.locks.request(shotLock(id), { ifAvailable: true }, async (lock) => {
     if (lock) await fn();

@@ -8,7 +8,8 @@ import { useToast } from '@/components/ui';
 import { Shot } from './shot';
 import { QUEUE_EVENT, listQueued, orphaned, removeQueued, updateQueued } from './queue';
 import { listenForeground } from './push';
-import { clearNote, clearUndone, dropRaw, isUndone, keptNote, recoverRaw, undoneShots } from './rawShot';
+import { clearNote, clearUndone, clearUnkept, dropRaw, hasRaw, ifOrphaned, isUndone, keptNote, recoverRaw, undoneShots, unkeptShots } from './rawShot';
+import { PAGE_ID, getQueued } from './queue';
 import { api } from './api';
 
 let running = false;
@@ -37,6 +38,52 @@ export async function settleUndone(): Promise<void> {
     clearUndone(id);
   }
 }
+
+/**
+ * Shots whose page died before the phone could keep them (no room, or the write never landed): nothing of
+ * them is left to upload. Give back the exposure each one's reservation holds and say how many were lost.
+ * A shot that made it after all (the server already has it) is quietly forgotten.
+ */
+let settling = false;
+export async function settleUnkept(uid: string): Promise<{ lost: number; full: boolean }> {
+  const out = { lost: 0, full: false };
+  if (settling) return out;
+  settling = true;
+  try {
+    await settleEach(uid, out);
+  } finally {
+    settling = false;
+  }
+  return out;
+}
+async function settleEach(uid: string, out: { lost: number; full: boolean }) {
+  for (const [id, u] of unkeptShots()) {
+    if (u.uid !== uid || u.owner === PAGE_ID) continue;
+    // its frame or its processed shot is on the phone after all: the usual recovery takes it from here
+    if ((await hasRaw(id)) || (await getQueued(id).catch(() => undefined))) continue;
+    if (!navigator.onLine) continue;
+    // without Web Locks a live tab can't be told from a dead one: wait until its reservation has run out anyway
+    if (!navigator.locks && Date.now() - u.at < 16 * 60_000) continue;
+    await ifOrphaned(id, async () => {
+      const res = await api.reserveExposure({ groupId: u.groupId, rollId: u.rollId, requestId: id }).then(
+        (r) => ({ id: r.reservationId }),
+        (e) => ({ error: errorCodeOf(e), message: (e as Error)?.message ?? '' }),
+      );
+      if ('id' in res) {
+        // the same request id hands back the reservation the shot was holding (or a fresh one): give it back
+        if (!(await api.releaseExposure({ groupId: u.groupId, rollId: u.rollId, reservationId: res.id }).then(() => true, () => false))) return;
+      } else if (res.error === 'functions/already-exists') {
+        return clearUnkept(id); // it reached the roll before the page went
+      } else if (/unavailable|network|internal|deadline/.test(res.error) && Date.now() - u.at < 60 * 60_000) {
+        return; // try again on the next pass
+      }
+      clearUnkept(id);
+      out.lost++;
+      if (u.full) out.full = true;
+    });
+  }
+}
+const errorCodeOf = (e: unknown) => String((e as { code?: string })?.code ?? '');
 
 export async function syncQueue(uid: string): Promise<{ saved: number; savedOffline: number; lost: number; left: number }> {
   const out = { saved: 0, savedOffline: 0, lost: 0, left: 0 };
@@ -99,8 +146,15 @@ export function QueueSync() {
     let again: ReturnType<typeof setTimeout> | undefined;
     let tries = 0;
     // a frame whose page died right after the shutter is developed and queued first (offline too)
+    let unkept = { lost: 0, full: false };
     const run = (): Promise<void> =>
-      settleUndone().catch(() => undefined).then(() => recoverRaw(user.uid)).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, savedOffline, lost, left }) => {
+      settleUndone().catch(() => undefined)
+        .then(() => settleUnkept(user.uid)).then((u) => (unkept = u), () => undefined)
+        .then(() => recoverRaw(user.uid)).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, savedOffline, lost, left }) => {
+        if (unkept.lost) toast(unkept.lost === 1
+          ? `A shot was lost when the app closed: ${unkept.full ? 'your phone had no room to keep it' : 'it wasn’t kept in time'}. Its exposure is free again.`
+          : `${unkept.lost} shots were lost when the app closed${unkept.full ? ': your phone had no room to keep them' : ''}. Their exposures are free again.`, 'error');
+        unkept = { lost: 0, full: false };
         // still waiting with a signal (the server was busy): try again soon, not on the next tick
         clearTimeout(again);
         tries = left ? tries + 1 : 0;
