@@ -4,6 +4,7 @@ import { PRESETS } from '@shared/presets';
 import type { PhotoDoc, PresetId, RollDoc } from '@shared/types';
 import { usePhoto, type PhotoVariant } from '@/lib/photos';
 import { cx } from './ui';
+import { SCRIM, textOn } from '@/lib/theme';
 
 /** Illustrated disposable camera, tinted by the roll's film. */
 export function DisposableCamera({ preset, remaining, label, width = 260, className }: { preset: PresetId; remaining?: number; label?: string; width?: number; className?: string }) {
@@ -233,6 +234,7 @@ export const isLandscape = (p: Pick<PhotoDoc, 'thumb'>) => aspectOf(p) > 1;
 export function AlbumCover({ roll, groupName, photos, className }: { roll: RollDoc; groupName: string; photos: PhotoDoc[]; className?: string }) {
   const cover = roll.coverPhotoIds.map((id) => photos.find((p) => p.id === id)).filter((p): p is PhotoDoc => !!p).slice(0, 4);
   const c = PRESETS[roll.preset].canister;
+  const on = textOn(c.body, c.text);
   const tilts = [-4, 3, -2, 5];
   return (
     <div className={cx('relative overflow-hidden rounded-[22px] p-5 shadow-print', className)} style={{ background: c.body }}>
@@ -253,10 +255,11 @@ export function AlbumCover({ roll, groupName, photos, className }: { roll: RollD
           </div>
         )}
       </div>
-      <div style={{ color: c.text }}>
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] opacity-80">{groupName}</p>
+      {/* text that reads on the canister's colour (ink on coral, a band on mid tones) */}
+      <div className={cx(on.scrim && '-mx-2 rounded-2xl px-2 py-1.5')} style={{ color: on.fg, background: on.scrim ? SCRIM : undefined }}>
+        <p className={cx('font-mono text-[11px] uppercase tracking-[0.2em]', on.soft)}>{groupName}</p>
         <h2 className="font-display text-3xl font-semibold leading-tight">{roll.name}</h2>
-        <p className="mt-1 text-sm opacity-90">
+        <p className={cx('mt-1 text-sm', on.soft)}>
           {roll.exposuresUsed} {roll.exposuresUsed === 1 ? 'memory' : 'memories'} · developed {roll.developedAt ? new Date(roll.developedAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : ''}
         </p>
       </div>

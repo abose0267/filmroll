@@ -1,9 +1,10 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useState } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useAuth } from '@/hooks/useAuth';
 import { db } from '@/lib/firebase';
 import { markSeen, seen } from '@/lib/format';
+import { KEYS, readFlag } from '@/lib/cameraCopy';
 import { Bell, UsersRound, WifiOff, X } from 'lucide-react';
 import { useNotifications, useOnline } from '@/hooks/useData';
 import { Avatar, cx, useToastsSunk } from './ui';
@@ -183,27 +184,64 @@ export function OfflineBanner() {
 
 const Tutorial = lazy(() => import('./Tutorial'));
 
-/** The tutorial shows once per account, right after onboarding. */
+const POSTPONED = 'filmroll:tutorial-postponed';
+function readPostponed(): 'join' | 'left' | null {
+  try {
+    const v = sessionStorage.getItem(POSTPONED);
+    return v === 'join' || v === 'left' ? v : null;
+  } catch {
+    return null;
+  }
+}
+function writePostponed(v: 'join' | 'left' | null) {
+  try {
+    if (v) sessionStorage.setItem(POSTPONED, v);
+    else sessionStorage.removeItem(POSTPONED);
+  } catch {
+    /* private mode */
+  }
+}
+
+/**
+ * The tutorial shows once per account, right after onboarding. Someone who just joined from an
+ * invite lands on the camera instead (its greeting and coach teach it), so there it waits: it
+ * opens on their next visit to Home, or never if they've saved a first shot by then.
+ */
 function useTutorialShown() {
   const { user, profile } = useAuth();
+  const loc = useLocation();
   const [dismissed, setDismissed] = useState(false);
+  const joinedNow = !!(loc.state as { joined?: unknown } | null)?.joined;
+  const [postponed, setPostponed] = useState(readPostponed);
+  const done = useCallback(() => {
+    setDismissed(true);
+    if (!user) return;
+    markSeen(`tutorial:${user.uid}`);
+    void updateDoc(doc(db, 'users', user.uid), { tutorialDone: true }).catch(() => undefined);
+  }, [user]);
+  useEffect(() => {
+    let next = postponed;
+    if (joinedNow) next = 'join';
+    else if (postponed === 'join' && loc.pathname !== '/') next = 'left';
+    else if (postponed === 'left' && loc.pathname === '/') {
+      next = null;
+      // they've already saved a shot: the camera taught itself, so the tutorial stays in Profile
+      if (readFlag(KEYS.firstShot, false)) done();
+    }
+    if (next === postponed) return;
+    writePostponed(next);
+    setPostponed(next);
+  }, [joinedNow, postponed, loc.pathname, done]);
   // Also remembered on this device, so it can't pop back up while the server write is in flight.
-  const shown = !!user && !!profile?.onboarded && !profile.tutorialDone && !dismissed && !seen(`tutorial:${user.uid}`);
-  return { shown, dismiss: () => setDismissed(true) };
+  const due = !!user && !!profile?.onboarded && !profile.tutorialDone && !dismissed && !seen(`tutorial:${user.uid}`);
+  return { shown: due && !postponed && !joinedNow, dismiss: done };
 }
 
 function FirstRunTutorial({ shown, dismiss }: { shown: boolean; dismiss: () => void }) {
-  const { user } = useAuth();
-  if (!shown || !user) return null;
+  if (!shown) return null;
   return (
     <Suspense fallback={null}>
-      <Tutorial
-        onDone={() => {
-          dismiss();
-          markSeen(`tutorial:${user.uid}`);
-          void updateDoc(doc(db, 'users', user.uid), { tutorialDone: true }).catch(() => undefined);
-        }}
-      />
+      <Tutorial onDone={dismiss} />
     </Suspense>
   );
 }

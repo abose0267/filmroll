@@ -29,11 +29,11 @@ const ERROR_MS = 6000;
 export function useReadout() {
   const [event, setEvent] = useState<ReadoutEvent | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const say = useCallback((text: string, tone: ReadoutEvent['tone'] = 'info', detail?: string) => {
+  const say = useCallback((text: string, tone: ReadoutEvent['tone'] = 'info', detail?: string, ms?: number) => {
     clearTimeout(timer.current);
     const id = Date.now() + Math.random();
     setEvent({ id, text, tone, detail: detail && detail !== text ? detail : undefined });
-    timer.current = setTimeout(() => setEvent((e) => (e?.id === id ? null : e)), tone === 'error' ? ERROR_MS : EVENT_MS);
+    timer.current = setTimeout(() => setEvent((e) => (e?.id === id ? null : e)), ms ?? (tone === 'error' ? ERROR_MS : EVENT_MS));
   }, []);
   const clear = useCallback(() => {
     clearTimeout(timer.current);

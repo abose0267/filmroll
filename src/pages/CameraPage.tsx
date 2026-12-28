@@ -32,6 +32,8 @@ type Stage = 'camera' | 'note' | 'last';
 
 /** Seconds to change your mind after the shutter. */
 const UNDO_SECONDS = 3;
+/** How long "You're in…" stays after joining. */
+const GREETING_MS = 4000;
 
 /** CSS approximation of the film so the viewfinder hints at the look. */
 function viewfinderFilter(roll: RollDoc): string {
@@ -432,16 +434,28 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     announce(online ? 'Back online.' : 'You’re offline. Shots wait on this phone.');
   }, [online, announce]);
 
-  // Arrived from an invite: one line that says you're in and how many shots are left.
+  // Arrived from an invite: one line that says you're in and how many shots are left. It waits
+  // until the camera is in view with nothing over it (a dialog, the tutorial), then stays 4 s.
+  const [greeting, setGreeting] = useState<string | null>(null);
   const joinedLeft = (loc.state as JoinedState | null)?.joined?.left;
   useEffect(() => {
     if (joinedLeft == null) return;
-    const text = `You’re in. ${joinedLeft} ${joinedLeft === 1 ? 'shot' : 'shots'} left on this roll.`;
-    say(text);
-    announce(text);
+    setGreeting(`You’re in. ${joinedLeft} ${joinedLeft === 1 ? 'shot' : 'shots'} left on this roll.`);
     nav(loc.pathname + loc.search, { replace: true, state: null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const camInView = camState !== 'starting';
+  useEffect(() => {
+    if (!greeting || !camInView || tutorialOpen) return;
+    const t = setInterval(() => {
+      if (document.hidden || document.querySelector('[role=dialog]')) return;
+      clearInterval(t);
+      setGreeting(null);
+      say(greeting, 'info', undefined, GREETING_MS);
+      announce(greeting);
+    }, 150);
+    return () => clearInterval(t);
+  }, [greeting, camInView, tutorialOpen, say, announce]);
 
   // Layout: landscape when the browser turns the whole UI; compact on short portrait phones.
   const viewportLandscape = useViewportLandscape();

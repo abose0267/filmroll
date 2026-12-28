@@ -1,24 +1,28 @@
 import { useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
-import { Button, Field, PageHeader, TextInput, useToast } from '@/components/ui';
+import { Button, Field, PageHeader, TextInput, cx, useToast } from '@/components/ui';
 import { errorMessage } from '@/lib/api';
 import { displayNameError } from '@shared/validation';
 import { GoogleButton } from './LandingPage';
 
 type Mode = 'signin' | 'signup' | 'reset';
+/** The page's text buttons: 44 px tall, so they're easy to hit. */
+const LINK = 'inline-flex min-h-11 items-center rounded-full px-3 active:bg-paper-2';
 
 export default function SignInPage() {
   const { user, loading, signInEmail, signUpEmail, resetPassword } = useAuth();
   const [params] = useSearchParams();
   const toast = useToast();
-  const [mode, setMode] = useState<Mode>('signin');
+  const next = params.get('next') || sessionStorage.getItem('filmroll:next') || '/';
+  // An invite link, signed out: most invitees are new, so the page starts on making an account.
+  const invited = next.startsWith('/join/');
+  const [mode, setMode] = useState<Mode>(invited ? 'signup' : 'signin');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const next = params.get('next') || sessionStorage.getItem('filmroll:next') || '/';
 
   if (!loading && user) {
     sessionStorage.removeItem('filmroll:next');
@@ -50,11 +54,12 @@ export default function SignInPage() {
 
   return (
     <div className="mx-auto min-h-full max-w-lg pb-safe">
-      <PageHeader back="/" title={mode === 'signup' ? 'Create your account' : mode === 'reset' ? 'Reset password' : 'Welcome back'} />
+      <PageHeader back="/" title={mode === 'reset' ? 'Reset password' : invited ? (mode === 'signup' ? 'You’re invited' : 'Sign in to join') : mode === 'signup' ? 'Create your account' : 'Welcome back'} />
       <div className="space-y-6 px-5 pt-2">
+        {invited && mode === 'signup' && <p className="-mt-2 text-ink-soft">Make an account to join your friends’ roll. It takes a minute.</p>}
         {mode !== 'reset' && (
           <>
-            <GoogleButton next={next} />
+            <GoogleButton next={next} quiet={mode === 'signup'} />
             <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-ink-faint">
               <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
             </div>
@@ -79,15 +84,14 @@ export default function SignInPage() {
             {mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}
           </Button>
         </form>
-        <div className="space-y-2 text-center text-sm">
+        <div className="flex flex-col items-center text-center text-sm">
           {mode === 'signin' && (
             <>
-              <button className="font-semibold text-coral-deep" onClick={() => setMode('signup')}>New here? Create an account</button>
-              <br />
-              <button className="text-ink-soft" onClick={() => setMode('reset')}>Forgot your password?</button>
+              <button className={cx(LINK, 'font-semibold text-coral-deep')} onClick={() => setMode('signup')}>New here? Create an account</button>
+              <button className={cx(LINK, 'text-ink-soft')} onClick={() => setMode('reset')}>Forgot your password?</button>
             </>
           )}
-          {mode !== 'signin' && <button className="font-semibold text-coral-deep" onClick={() => setMode('signin')}>I already have an account</button>}
+          {mode !== 'signin' && <button className={cx(LINK, 'font-semibold text-coral-deep')} onClick={() => setMode('signin')}>I already have an account</button>}
         </div>
         <p className="text-center text-xs text-ink-faint"><Link to="/">What’s FilmRoll?</Link></p>
       </div>

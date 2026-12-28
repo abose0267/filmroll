@@ -4,6 +4,7 @@ import { Check } from 'lucide-react';
 import { Button, Field, PageHeader, TextInput, cx, useToast } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { GROUP_THEMES, LIMITS } from '@shared/constants';
+import { textOnTheme } from '@/lib/theme';
 import { groupNameError } from '@shared/validation';
 import type { GroupTheme } from '@shared/types';
 
@@ -19,7 +20,7 @@ export function ThemePicker({ value, onChange }: { value: GroupTheme; onChange: 
           aria-label={t.label}
           onClick={() => onChange(t.id)}
           className={cx('grid aspect-square place-items-center rounded-2xl shadow-soft transition active:scale-95', value === t.id && 'ring-2 ring-ink ring-offset-2 ring-offset-paper')}
-          style={{ background: t.bg, color: t.fg }}
+          style={{ background: t.bg, color: textOnTheme(t.id).fg }}
         >
           {value === t.id && <Check className="size-5" />}
         </button>
@@ -35,7 +36,7 @@ export default function NewGroupPage() {
   const [theme, setTheme] = useState<GroupTheme>('coral');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const t = GROUP_THEMES.find((x) => x.id === theme)!;
+  const t = textOnTheme(theme);
 
   async function create() {
     const err = groupNameError(name);
@@ -56,7 +57,7 @@ export default function NewGroupPage() {
       <PageHeader back title="New group" />
       <div className="space-y-6 px-5 pt-2">
         <div className="rounded-[26px] p-6 shadow-soft transition-colors" style={{ background: t.bg, color: t.fg }}>
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] opacity-70">Private group</p>
+          <p className={cx('font-mono text-[11px] uppercase tracking-[0.2em]', t.soft)}>Private group</p>
           <p className="font-display text-3xl font-semibold">{name.trim() || 'The Crew'}</p>
         </div>
         <Field label="Group name" error={error}>

@@ -8,14 +8,15 @@ import { DisposableCamera } from '@/components/film';
 import { errorMessage } from '@/lib/api';
 import { TAGLINE } from '@shared/constants';
 
-export function GoogleButton({ next }: { next?: string }) {
+export function GoogleButton({ next, quiet }: { next?: string; quiet?: boolean }) {
   const { signInGoogle } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   return (
     <Button
       size="lg"
-      variant="dark"
+      // on the email sign-up screen Create account is the one primary
+      variant={quiet ? 'secondary' : 'dark'}
       className="w-full"
       loading={busy}
       icon={<GoogleMark />}

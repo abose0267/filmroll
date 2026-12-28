@@ -6,7 +6,7 @@ import { ProfileButton } from '@/components/AppShell';
 import { AvatarStack, Button, cx, EmptyState, Field, Segmented, Sheet, Spinner, TextInput } from '@/components/ui';
 import { DisposableCamera, FilmCanister } from '@/components/film';
 import { seen } from '@/lib/format';
-import { GROUP_THEMES } from '@shared/constants';
+import { textOnTheme } from '@/lib/theme';
 import { shotsRemaining } from '@shared/rolls';
 import { developLine } from '@/lib/develop';
 import { normalizeInviteCode } from '@shared/validation';
@@ -19,16 +19,9 @@ export function greeting() {
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-export function themeOf(g: Pick<GroupDoc, 'theme'>) {
-  return GROUP_THEMES.find((t) => t.id === g.theme) ?? GROUP_THEMES[0];
-}
-
-/** The theme for cards with text on them: cream on the coral theme is too faint (2.5:1), so its text is ink there. */
-export function cardTheme(g: Pick<GroupDoc, 'theme'>) {
-  const t = themeOf(g);
-  // secondary lines are a touch softer, except on coral where full ink is needed for 4.5:1
-  return t.id === 'coral' ? { ...t, fg: '#2b2622', soft: '' } : { ...t, soft: 'opacity-[.85]' };
-}
+export { themeOf } from '@/lib/theme';
+/** The theme for cards with text on them (textOnTheme: ink where the theme's own text is too faint). */
+export const cardTheme = (g: Pick<GroupDoc, 'theme'>) => textOnTheme(g);
 
 function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
   const t = cardTheme(group);

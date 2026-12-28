@@ -7,7 +7,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { shotsRemaining } from '@shared/rolls';
 import type { GroupDoc, RollDoc } from '@shared/types';
-import { GROUP_THEMES } from '@shared/constants';
+import { textOnTheme } from '@/lib/theme';
 import { formatInviteCode, normalizeInviteCode } from '@shared/validation';
 
 type Preview = Awaited<ReturnType<typeof api.previewInvite>>;
@@ -29,6 +29,14 @@ async function landing(groupId: string): Promise<{ to: string; left?: number }> 
   return { to: `/g/${groupId}` };
 }
 
+/** "from Alma" for a group of one, "with Alma, Ben and 3 more" otherwise. */
+function peopleLine(names: string[], count: number): string {
+  if (!names.length) return '';
+  if (count <= 1) return `from ${names[0]}`;
+  const more = count - names.length;
+  return more > 0 ? `with ${names.join(', ')} and ${more} more` : `with ${names.slice(0, -1).join(', ')}${names.length > 1 ? ' and ' : ''}${names[names.length - 1]}`;
+}
+
 export default function JoinPage() {
   const { code: raw = '' } = useParams();
   const nav = useNavigate();
@@ -44,7 +52,8 @@ export default function JoinPage() {
   }, [code]);
 
   if (!preview && !error) return <FullScreenLoader label="Checking your invite…" />;
-  const t = GROUP_THEMES.find((x) => x.id === preview?.theme) ?? GROUP_THEMES[0];
+  // ink on the coral theme, like every other surface with a theme colour behind its text
+  const t = textOnTheme(preview?.theme);
 
   return (
     <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 pb-safe pt-safe">
@@ -61,7 +70,7 @@ export default function JoinPage() {
             <p className="font-mono text-xs uppercase tracking-[0.25em] text-ink-faint">You’re invited to</p>
             <div className="w-full rounded-[26px] p-6 shadow-soft" style={{ background: t.bg, color: t.fg }}>
               <h1 className="font-display text-3xl font-semibold">{preview.name}</h1>
-              <p className="opacity-80">{preview.memberNames.join(', ')}{preview.memberCount > preview.memberNames.length ? ` and ${preview.memberCount - preview.memberNames.length} more` : ''}</p>
+              <p className={t.soft}>{peopleLine(preview.memberNames, preview.memberCount)}</p>
             </div>
             <p className="font-mono text-sm text-ink-soft">{formatInviteCode(code!)}</p>
           </>
