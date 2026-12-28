@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui';
 import { Shot } from './shot';
 import { QUEUE_EVENT, listQueued, orphaned, removeQueued, updateQueued } from './queue';
 import { listenForeground } from './push';
-import { clearNote, clearUndone, clearUnkept, dropRaw, hasRaw, ifOrphaned, isUndone, keptNote, recoverRaw, undoneShots, unkeptShots } from './rawShot';
+import { clearNote, clearUndone, clearUnkept, dropRaw, hasRaw, ifOrphaned, isUndone, isUnkept, keptNote, recoverRaw, undoneShots, unkeptShots } from './rawShot';
 import { PAGE_ID, getQueued } from './queue';
 import { api } from './api';
 
@@ -59,12 +59,13 @@ export async function settleUnkept(uid: string): Promise<{ lost: number; full: b
 async function settleEach(uid: string, out: { lost: number; full: boolean }) {
   for (const [id, u] of unkeptShots()) {
     if (u.uid !== uid || u.owner === PAGE_ID) continue;
-    // its frame or its processed shot is on the phone after all: the usual recovery takes it from here
-    if ((await hasRaw(id)) || (await getQueued(id).catch(() => undefined))) continue;
     if (!navigator.onLine) continue;
     // without Web Locks a live tab can't be told from a dead one: wait until its reservation has run out anyway
     if (!navigator.locks && Date.now() - u.at < 16 * 60_000) continue;
     await ifOrphaned(id, async () => {
+      // looked at under the shot's lock (the recovery of its frame holds it too): still marked, and nothing
+      // of it on the phone? (its frame or its processed shot there means the usual recovery takes it)
+      if (!isUnkept(id) || (await hasRaw(id)) || (await getQueued(id).catch(() => undefined))) return;
       const res = await api.reserveExposure({ groupId: u.groupId, rollId: u.rollId, requestId: id }).then(
         (r) => ({ id: r.reservationId }),
         (e) => ({ error: errorCodeOf(e), message: (e as Error)?.message ?? '' }),

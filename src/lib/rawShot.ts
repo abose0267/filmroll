@@ -111,6 +111,13 @@ export function clearUnkept(id: string) {
     /* ignore */
   }
 }
+export function isUnkept(id: string): boolean {
+  try {
+    return localStorage.getItem(UNKEPT + id) != null;
+  } catch {
+    return false;
+  }
+}
 export function unkeptShots(): [string, Unkept][] {
   const out: [string, Unkept][] = [];
   try {
