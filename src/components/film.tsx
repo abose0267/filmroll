@@ -47,7 +47,8 @@ export function DisposableCamera({ preset, remaining, label, width = 260, classN
         <circle cx="120" cy="76" r="7" fill="#fff" opacity="0.22" />
         <circle cx="140" cy="96" r="3" fill="#fff" opacity="0.12" />
         {/* label */}
-        <text x="24" y="80" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="15">FilmRoll</text>
+        {/* fitted to the label panel, so a wider fallback font never runs under the lens */}
+        <text x="24" y="80" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="15" textLength="60" lengthAdjust="spacingAndGlyphs">FilmRoll</text>
         <text x="24" y="98" fill={c.text} fontFamily="DM Mono, monospace" fontSize="10" opacity="0.85">{PRESETS[preset].code}</text>
         {label && <text x="178" y="80" fill={c.text} fontFamily="DM Sans, sans-serif" fontWeight="600" fontSize="9" opacity="0.9">{label.length > 13 ? `${label.slice(0, 12).trim()}…` : label}</text>}
         {/* counter window */}

@@ -1283,14 +1283,15 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     ref={noteRef}
                     tabIndex={-1}
                     aria-label={noteLabel}
-                    className={cx('absolute z-10 flex items-center gap-4 bg-body px-4 outline-none', leftHand && 'flex-row-reverse')}
+                    className={cx('note-land absolute z-10 flex items-center justify-center gap-4 bg-body px-4 outline-none', leftHand && 'flex-row-reverse')}
                     style={{ top: 'var(--vf-top)', height: 'var(--vf-h)', left: bigLand ? 'var(--vf-x)' : 0, right: bigLand ? 'auto' : 0, width: bigLand ? 'var(--vf-w)' : undefined }}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1, transition: fade }}
                     exit={{ opacity: 0, transition: { duration: 0 } }}
                     onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
-                    <div className="grid h-full min-w-0 flex-1 place-items-center [container-type:size]">
+                    {/* the card sits next to the fields; when there's no room for it the fields are centred */}
+                    <div className={cx('note-land-cell grid h-full min-w-0 flex-1 items-center [container-type:size]', leftHand ? 'justify-items-start' : 'justify-items-end')}>
                       <div className="note-card-land contents">{card(frameShape === 'landscape' ? { width: 'min(100cqw, 133cqh, 360px)' } : { height: 'min(100cqh, 75cqw * 4 / 3)' })}</div>
                     </div>
                     <div className="flex max-h-full w-[min(304px,calc((100%-16px)*0.68))] shrink-0 flex-col gap-2 overflow-y-auto">

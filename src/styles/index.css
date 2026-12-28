@@ -168,8 +168,10 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
 
 /* Landscape note: the card goes when its cell is too narrow (the status line shows the frame number). */
 .note-card-land { display: contents; }
-@container (max-width: 119px) {
-  .note-card-land .note-card { display: none; }
+/* below this the card's cell would be under 120 px wide: it goes, and the fields are centred */
+.note-land { container-type: inline-size; }
+@container (max-width: 423px) {
+  .note-land-cell { display: none; }
 }
 
 /* End of the roll: the film strip goes when the stage is short (large text, landscape).

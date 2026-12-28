@@ -48,7 +48,7 @@ export function InviteSheet({ group, isAdmin, open, onClose }: { group: GroupDoc
           )}
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Button disabled={!code} icon={<Share2 className="size-5" />} onClick={async () => (await shareInvite(link, group.name)) === 'copied' && toast('Invite link copied')}>Share link</Button>
+          <Button disabled={!code} className="whitespace-nowrap !px-3" icon={<Share2 className="size-5" />} onClick={async () => (await shareInvite(link, group.name)) === 'copied' && toast('Invite link copied')}>Share link</Button>
           <Button
             variant="secondary"
             disabled={!code}

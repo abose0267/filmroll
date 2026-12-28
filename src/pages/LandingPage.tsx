@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { Mail } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { Button, useToast } from '@/components/ui';
+import { Button, cx, useToast } from '@/components/ui';
 import { DisposableCamera } from '@/components/film';
 import { errorMessage } from '@/lib/api';
 import { TAGLINE } from '@shared/constants';
@@ -56,11 +56,13 @@ const STEPS = [
 
 export default function LandingPage() {
   const reduce = useReducedMotion();
+  // on a short phone it all tightens, so the first way in is in view without scrolling
+  const short = typeof matchMedia !== 'undefined' && matchMedia('(max-height: 719px)').matches;
   return (
     <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 pb-safe pt-safe">
-      <div className="flex flex-1 flex-col items-center justify-center gap-8 py-8 text-center">
+      <div className={cx('flex flex-1 flex-col items-center justify-center text-center', short ? 'gap-5 py-3' : 'gap-8 py-8')}>
         <motion.div initial={reduce ? false : { y: 24, rotate: -6, opacity: 0 }} animate={{ y: 0, rotate: -3, opacity: 1 }} transition={{ type: 'spring', damping: 14 }}>
-          <DisposableCamera preset="warmVintage" remaining={24} width={250} />
+          <DisposableCamera preset="warmVintage" remaining={24} width={short ? 190 : 250} />
         </motion.div>
         <div className="space-y-3">
           <h1 className="font-display text-5xl font-semibold tracking-tight">FilmRoll</h1>
@@ -68,7 +70,7 @@ export default function LandingPage() {
         </div>
         <ol className="w-full space-y-2 text-left">
           {STEPS.map(([t, d], i) => (
-            <li key={t} className="flex gap-3 rounded-2xl bg-cream/70 px-4 py-3 ring-1 ring-line/60">
+            <li key={t} className={cx('flex gap-3 rounded-2xl bg-cream/70 px-4 ring-1 ring-line/60', short ? 'py-2' : 'py-3')}>
               <span className="font-mono text-sm text-coral-deep">0{i + 1}</span>
               <span>
                 <span className="font-semibold">{t}</span> <span className="text-ink-soft">{d}</span>

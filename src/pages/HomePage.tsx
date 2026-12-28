@@ -64,13 +64,17 @@ export default function HomePage() {
         <section className="space-y-4 pt-2">
           <div className="flex flex-col items-center gap-3 py-2 text-center">
             <DisposableCamera preset="classic35" remaining={0} width={140} />
-            <h2 className="font-display text-2xl font-semibold">No roll in the camera</h2>
             {sel.groups.length === 1 && !sel.groups[0].activeRollId ? (
-              <Button className="mt-1 w-full max-w-sm" onClick={() => nav(`/g/${sel.groups[0].id}/new-roll`)}>
-                <span className="truncate">Start a roll in {sel.groups[0].name}</span>
-              </Button>
+              <>
+                {/* the group's name goes in the heading (it wraps), so the button never cuts off */}
+                <h2 className="line-clamp-2 font-display text-2xl font-semibold">No roll in {sel.groups[0].name}</h2>
+                <Button className="mt-1 w-full max-w-sm" onClick={() => nav(`/g/${sel.groups[0].id}/new-roll`)}>Start a roll</Button>
+              </>
             ) : (
-              <p className="max-w-xs text-ink-soft">Load a new roll in one of your groups and the camera’s ready to shoot.</p>
+              <>
+                <h2 className="font-display text-2xl font-semibold">No roll in the camera</h2>
+                <p className="max-w-xs text-ink-soft">Load a new roll in one of your groups and the camera’s ready to shoot.</p>
+              </>
             )}
           </div>
           {sel.groups.length > 1 && (
