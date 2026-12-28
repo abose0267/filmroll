@@ -17,7 +17,7 @@ function HomeBlock({ preset = 'classic35', title, children, action }: { preset?:
     <section className="flex flex-col items-center pt-6 text-center">
       <DisposableCamera preset={preset} width={180} counter={false} />
       <h2 className="mt-5 line-clamp-2 max-w-full break-words font-display text-section">{title}</h2>
-      {children && <p className="mt-2 max-w-[300px] text-body text-ink-soft">{children}</p>}
+      {children && <p className="mt-2 max-w-[300px] text-copy text-ink-soft">{children}</p>}
       {action && <div className="mt-6 flex w-full max-w-[320px] flex-col gap-2">{action}</div>}
     </section>
   );

@@ -110,14 +110,14 @@ export default function OnboardingPage() {
               <div className="grid h-52 place-items-center [@media(max-height:700px)]:h-40 [@media(max-height:700px)]:scale-90">{SLIDES[step].art}</div>
               <div className="space-y-2">
                 <h1 className="font-display text-title">{SLIDES[step].title}</h1>
-                <p className="mx-auto max-w-[320px] text-body text-ink-soft">{SLIDES[step].body}</p>
+                <p className="mx-auto max-w-[320px] text-copy text-ink-soft">{SLIDES[step].body}</p>
               </div>
             </div>
           ) : (
             <div className="flex-1 space-y-6 pt-2">
               <div className="space-y-2 text-center">
                 <h1 className="font-display text-title">Load your camera</h1>
-                <p className="text-body text-ink-soft">This is how friends will see you.</p>
+                <p className="text-copy text-ink-soft">This is how friends will see you.</p>
               </div>
               <div className="flex justify-center">
                 <button type="button" onClick={() => file.current?.click()} className="relative" aria-label="Choose a profile photo">

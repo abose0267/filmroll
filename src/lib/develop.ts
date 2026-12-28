@@ -48,14 +48,15 @@ function datePart(at: number, now: number, locale: string | undefined, withIn: b
  * "Develops Fri 8 PM · in 3 days", "Develops when full · 7 to go", "Developing now"…
  * `left` is the exposures left as the camera counts them (so it ticks with the shutter);
  * it defaults to the roll's own count. Returns '' when there's nothing true to say.
+ * `count: false` drops the "· N to go" tail, for cards that already show the count beside it.
  */
-export function developLine(roll: RollLike, now: number, left?: number, locale?: string): string {
+export function developLine(roll: RollLike, now: number, left?: number, locale?: string, { count = true }: { count?: boolean } = {}): string {
   if (roll.status === 'developing') return 'Developing now';
   if (roll.status !== 'active') return '';
   const togo = Math.max(0, left ?? roll.capacity - roll.exposuresUsed);
   // the shot that fills a "when full" roll sets it developing: say the moment, not "0 to go"
   if (togo === 0 && roll.capacity && (roll.developMode === 'full' || roll.developMode === 'either' || roll.developAt == null)) return 'Developing now';
-  const full = `Develops when full · ${togo} to go`;
+  const full = count ? `Develops when full · ${togo} to go` : 'Develops when full';
   if (roll.developMode === 'full') return full;
   if (roll.developAt == null) return roll.capacity ? full : '';
   const part = datePart(roll.developAt, now, locale, roll.developMode === 'date');

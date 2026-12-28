@@ -7,7 +7,7 @@ import { useActiveRolls, useMyGroups, useOnline, useRoll } from '@/hooks/useData
 import { FullScreenLoader, IconButton, Sheet, TextArea, TextInput, buttonClass, cx, useStatusBarColor, useToastSink } from '@/components/ui';
 import { Readout, useAnnouncer, useReadout, type ReadoutRest } from '@/components/Readout';
 import { CameraNotice } from '@/components/CameraNotice';
-import { SAVE_ARM_MS, ShutterFace } from '@/components/Shutter';
+import { ShutterFace } from '@/components/Shutter';
 import { CameraRail, NavRail, ProfileButton, useTutorialOpen } from '@/components/AppShell';
 import { DisposableCamera, FilmStrip } from '@/components/film';
 import { errorMessage } from '@/lib/api';
@@ -139,7 +139,7 @@ function NothingLoaded({ groups }: { groups: GroupDoc[] }) {
       </div>
       <DisposableCamera preset="classic35" width={180} counter={false} />
       <h1 className="font-display text-section">No roll in the camera</h1>
-      <p className="max-w-[300px] text-body text-cream/68">{groups.length ? 'Start a roll in one of your groups to begin shooting.' : 'Create or join a group first.'}</p>
+      <p className="max-w-[300px] text-copy text-cream/68">{groups.length ? 'Start a roll in one of your groups to begin shooting.' : 'Create or join a group first.'}</p>
       <Link to="/groups" className={cx(buttonClass('onDark', 'lg'), 'mt-2')}>Go to my groups</Link>
     </main>
   );
@@ -155,7 +155,7 @@ export default function CameraPage() {
     return (
       <main className="flex h-full flex-col items-center justify-center gap-4 bg-body px-6 text-center text-cream">
         <h1 className="font-display text-section">This roll is developing</h1>
-        <p className="text-body text-cream/68">No more shots — the reveal is almost here.</p>
+        <p className="text-copy text-cream/68">No more shots — the reveal is almost here.</p>
         <Link to={`/g/${gid}`} className={cx(buttonClass('onDark', 'lg'), 'mt-2')}>Back to group</Link>
       </main>
     );
@@ -267,7 +267,6 @@ function Counter({ remaining, saving, pending, style, sideways }: { remaining: n
   return (
     <div className="relative shrink-0" style={style} aria-label={`${exposuresLeft(remaining)}${saving ? `, saving ${saving}` : ''}`} data-counter>
       <div className={cx('relative grid place-items-center overflow-hidden rounded-[10px] bg-[#1F1C1A] font-mono text-[22px] font-medium leading-none tabular-nums text-stamp ring-1 ring-inset ring-white/8', sideways ? 'size-11' : 'h-9 w-14')}>
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-white/[0.05]" />
         {reduce ? (
           <span className="[grid-area:1/1]">{digits}</span>
         ) : (
@@ -656,25 +655,6 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     return () => clearInterval(t);
   }, [stage, undoUntil]);
 
-  // The ✓ arms a moment after the note screen is fully in view, so a double tap can't skip the note.
-  const [armed, setArmed] = useState(false);
-  const [noteShown, setNoteShown] = useState(false);
-  useEffect(() => {
-    if (stage !== 'note') {
-      setArmed(false);
-      setNoteShown(false);
-      return;
-    }
-    // the fade-in normally says when it's in view; this makes sure the ✓ arms even if it's interrupted
-    const t = setTimeout(() => setNoteShown(true), 400);
-    return () => clearTimeout(t);
-  }, [stage]);
-  useEffect(() => {
-    if (!noteShown || stage !== 'note') return;
-    const t = setTimeout(() => setArmed(true), SAVE_ARM_MS);
-    return () => clearTimeout(t);
-  }, [noteShown, stage]);
-
   // The portrait note stage's height in text lines: under 17em (large text on a small phone) the caption takes one row.
   const [tightNote, setTightNote] = useState(false);
   useEffect(() => {
@@ -1000,7 +980,6 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const shutterReady = wound && stage === 'camera' && remaining > 0 && rollOpen;
   // The shot can't be saved: someone took the last frame, or the phone had no room to keep it.
   const gone = status === 'failed' && !!(snap?.lost || snap?.storageFull);
-  const saveReady = armed && !gone;
   // The note screen tells the truth about where the shot is (a dropped signal is not an error).
   const keptOffline = status !== 'saved' && !gone && (offlineShot || !online || !!snap?.network);
   const noteStatus = snap?.lost ? <span className="text-[#F2A08F]">Someone took the last frame first.</span>
@@ -1016,9 +995,11 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const canSwitch = stage === 'camera' && (choices.length > 1 || (choices.length === 1 && choices[0].roll.id !== roll.id));
 
   // The camera's own shutter is the only one, on both routes and in every orientation (the tab bar's Camera tab is a link).
-  // In landscape it turns into the ✓ that saves the shot on the note stage.
+  // On the note stage it rests (the film isn't wound yet): Done is the one way on, so there's never a second save.
   const pressRef = useRef(() => {});
-  pressRef.current = () => (stage === 'note' ? saveReady && done() : shutterPressed());
+  pressRef.current = () => {
+    if (stage !== 'note') shutterPressed();
+  };
   const shutterLabel = stage === 'last' || remaining <= 0 ? 'No exposures left' : !rollOpen ? (roll.status === 'cancelled' ? 'Roll closed' : 'Roll developed') : wound ? 'Take photo' : 'Take photo, wind the film first';
 
   // The develop clock: the readout's resting line when nothing more urgent needs saying.
@@ -1183,23 +1164,29 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     ) : (
       <span className={cx(vertical ? 'h-[96px] w-[56px]' : small ? 'h-[48px] w-[96px]' : 'h-[56px] w-[96px]', 'shrink-0', cls)} aria-hidden />
     );
-  // The side shutter (full-screen camera and landscape): the shutter on the camera stage, the ✓ on the note stage.
+  // The side shutter (full-screen camera and landscape). On the note stage (landscape) it rests as a hollow
+  // well that does nothing, so Done is the only save on screen.
   const sideShutter = (px: number) => {
-    const save = stage === 'note';
+    const size = px < 80 ? 'md' : 'lg';
+    if (stage === 'note') {
+      return (
+        <span aria-hidden className="grid shrink-0 place-items-center rounded-full ring-[3px] ring-inset ring-cream/25" style={{ width: px, height: px }}>
+          <ShutterFace face="hollow" size={size} />
+        </span>
+      );
+    }
     const inert = stage === 'last' || remaining <= 0 || !rollOpen;
-    const face = save ? (saveReady ? 'saveArmed' : !armed && !gone ? 'arming' : 'saveInert') : shutterReady ? 'cocked' : 'hollow';
-    const solid = face === 'cocked' || face === 'saveArmed';
     return (
       <button
         type="button"
         onClick={() => pressRef.current()}
-        aria-label={save ? 'Save this shot' : shutterLabel}
-        aria-disabled={(save && !saveReady) || (!save && inert) ? true : undefined}
+        aria-label={shutterLabel}
+        aria-disabled={inert ? true : undefined}
         data-shutter
-        className={cx('grid shrink-0 place-items-center rounded-full ring-[3px] ring-inset transition-transform active:scale-90 aria-disabled:active:scale-100 motion-reduce:active:scale-100', solid ? 'ring-cream/85' : 'ring-cream/40')}
+        className={cx('grid shrink-0 place-items-center rounded-full ring-[3px] ring-inset transition-transform active:scale-90 aria-disabled:active:scale-100 motion-reduce:active:scale-100', shutterReady ? 'ring-cream/85' : 'ring-cream/40')}
         style={{ width: px, height: px }}
       >
-        <ShutterFace face={face} size={px < 80 ? 'md' : 'lg'} />
+        <ShutterFace face={shutterReady ? 'cocked' : 'hollow'} size={size} />
       </button>
     );
   };
@@ -1263,12 +1250,12 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       )}
     </>
   );
-  // Done (or, when the shot can't be saved, the way back). Where a ✓ sits in the shutter's spot, Done is its quiet twin.
-  const doneSlot = (quiet: boolean) =>
+  // Done (or, when the shot can't be saved, the way back): the note stage's one save, in every orientation.
+  const doneSlot = () =>
     gone ? (
       <button className={SLOT_PRIMARY} onClick={() => { shot.current = null; focusShutter.current = true; setStage(remaining > 0 ? 'camera' : 'last'); }}>Back to the camera</button>
     ) : (
-      <button className={quiet ? SLOT_QUIET : SLOT_PRIMARY} onClick={done}>
+      <button className={SLOT_PRIMARY} onClick={done}>
         <Check className="size-5 stroke-[2.5]" aria-hidden />Done
       </button>
     );
@@ -1306,7 +1293,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         {/* the panel follows the roll: off to be developed → developing → developed, with the way in */}
         <div className="space-y-2" data-end-state={roll.status}>
           <h2 className="font-display text-title">{developedNow ? `${roll.name} just developed.` : 'That’s the whole roll!'}</h2>
-          <p className="end-copy text-body text-cream/68">
+          <p className="end-copy text-copy text-cream/68">
             {developedNow ? 'Every shot is in the album now.' : roll.status === 'developing' ? 'Developing now…' : 'That was the last shot — your film is off to be developed.'}
           </p>
           {developedNow && tookLast.current && <p className="end-copy text-small text-amber">You took the last shot. You’re the first to see it.</p>}
@@ -1369,7 +1356,6 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1, transition: fade }}
                     exit={{ opacity: 0, transition: { duration: 0 } }}
-                    onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
                     {/* the card sits next to the fields; when there's no room for it the fields are centred */}
                     <div className={cx('note-land-cell grid h-full min-w-0 flex-1 items-center [container-type:size]', leftHand ? 'justify-items-start' : 'justify-items-end')}>
@@ -1377,7 +1363,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     </div>
                     <div ref={scrollFade} className="scroll-fade flex max-h-full w-[min(304px,calc((100%-16px)*0.68))] shrink-0 flex-col gap-2 overflow-y-auto">
                       {noteFields(true)}
-                      {doneSlot(!gone)}
+                      {doneSlot()}
                     </div>
                   </motion.section>
                 )}
@@ -1461,7 +1447,6 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1, transition: fade }}
                     exit={{ opacity: 0, transition: { duration: 0 } }}
-                    onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
                     {/* the undeveloped frame: no preview, just like film. It shrinks to fit, and goes when there's no room. */}
                     {/* the card sits 8 px under the readout on both routes; any spare room goes below it */}
@@ -1472,7 +1457,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     {/* on Home the tab bar is under the camera's box, not over it: 16 px is enough */}
                     <div className={cx('mx-auto flex min-h-0 w-full max-w-md flex-col px-5', embedded ? 'pb-4' : 'pb-safe')}>
                       <div ref={scrollFade} className="scroll-fade flex min-h-0 flex-col gap-3 overflow-y-auto">{noteFields(false)}</div>
-                      <div className="mt-3 shrink-0">{doneSlot(false)}</div>
+                      <div className="mt-3 shrink-0">{doneSlot()}</div>
                     </div>
                   </motion.section>
                 )}

@@ -169,7 +169,7 @@ export default function PhotoViewer({ photos, index, onIndex, onClose, people, c
               {photo.location && <> · <MapPin className="inline size-3" /> {photo.location}</>}
               {' · '}{PRESETS[photo.preset].name}
             </p>
-            {photo.caption && <p className="mt-1.5 whitespace-pre-line text-body">{photo.caption}</p>}
+            {photo.caption && <p className="mt-1.5 whitespace-pre-line text-copy">{photo.caption}</p>}
           </div>
         </div>
         <div className="flex items-center gap-1.5">
@@ -241,7 +241,7 @@ function CommentsSheet({ open, onClose, photo, thread, people, me }: { open: boo
               <Avatar name={c.displayName} url={people[c.uid]?.photoURL ?? c.photoURL} size={34} />
               <div className="min-w-0 flex-1">
                 <p className="text-small"><span className="font-semibold">{c.displayName}</span> <span className="text-caption text-ink-faint">{relativeTime(c.createdAt)}</span></p>
-                <p className="whitespace-pre-line break-words text-body">{c.text}</p>
+                <p className="whitespace-pre-line break-words text-copy">{c.text}</p>
               </div>
               {(c.uid === user?.uid || isAdmin) && (
                 <IconButton label="Delete comment" className="-mr-2 text-ink-faint" onClick={() => deleteDoc(doc(db, 'groups', photo.groupId, 'rolls', photo.rollId, 'comments', c.id)).catch((e) => toast(errorMessage(e), 'error'))}>

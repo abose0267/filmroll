@@ -61,3 +61,8 @@ export function textOnTheme(g: { theme?: GroupTheme } | GroupTheme | undefined) 
   const t = themeOf(g);
   return { ...t, ...textOn(t.bg, t.fg) };
 }
+
+/** The button on a group-coloured card: filled with the card's text colour; an ink (near-black) fill takes cream text (coral on ink reads muddy). */
+export function buttonOnTheme<T extends { bg: string; fg: string }>(t: T): T {
+  return luminance(rgb(t.fg)) < 0.05 ? { ...t, bg: CREAM } : t;
+}

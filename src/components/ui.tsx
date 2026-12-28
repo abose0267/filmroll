@@ -10,16 +10,16 @@ export function cx(...c: (string | false | null | undefined)[]) {
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dark' | 'onDark' | 'outlineDark' | 'onTheme';
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-terra text-cream active:bg-terra-press', // cream on terra 5.5:1
-  secondary: 'bg-cream text-ink ring-1 ring-inset ring-line-strong/60 active:bg-paper-2',
-  ghost: 'text-ink-soft active:bg-ink/6',
-  danger: 'bg-danger text-cream active:bg-[#963229]',
-  dark: 'bg-ink text-cream active:bg-black',
+  primary: 'bg-terra text-cream active:bg-terra-press disabled:bg-paper-2 disabled:text-ink-faint', // cream on terra 5.5:1
+  secondary: 'bg-cream text-ink ring-1 ring-inset ring-line-strong/60 active:bg-paper-2 disabled:bg-paper-2 disabled:text-ink-faint disabled:ring-line',
+  ghost: 'text-ink-soft active:bg-ink/6 disabled:text-ink-faint',
+  danger: 'bg-danger text-cream active:bg-[#963229] disabled:bg-paper-2 disabled:text-ink-faint',
+  dark: 'bg-ink text-cream active:bg-black disabled:bg-paper-2 disabled:text-ink-faint',
   // on the dark camera / reveal
-  onDark: 'bg-cream text-ink active:bg-paper-2',
-  outlineDark: 'text-cream ring-1 ring-inset ring-white/24 active:bg-white/8',
+  onDark: 'bg-cream text-ink active:bg-paper-2 disabled:bg-white/10 disabled:text-cream/50',
+  outlineDark: 'text-cream ring-1 ring-inset ring-white/24 active:bg-white/8 disabled:text-cream/50 disabled:ring-white/12',
   // on a group-coloured card: the card's text colour as the fill (style set from `theme`)
-  onTheme: 'active:brightness-95',
+  onTheme: 'active:brightness-95 disabled:opacity-60',
 };
 
 /** Pairs with `variant="onTheme"`: the group's colours (cardTheme(g)), so the button is fg-filled with bg text. */
@@ -41,7 +41,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,background-color,opacity] duration-150 ease-out-soft active:scale-[0.97] disabled:opacity-45 disabled:active:scale-100',
+        'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,background-color,opacity] duration-150 ease-out-soft active:scale-[0.97] disabled:active:scale-100',
         // sm is 36 px tall but its hit area is padded to 44
         size === 'sm' && 'relative h-9 px-4 text-label before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""]',
         size === 'md' && 'h-11 px-5 text-[15px]',
@@ -230,7 +230,7 @@ export function TextArea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
 /** The iOS-size switch track on its own (decorative; the row around it is the switch). */
 export function SwitchTrack({ checked }: { checked: boolean }) {
   return (
-    <span aria-hidden className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', checked ? 'bg-ink' : 'bg-paper-2 ring-1 ring-inset ring-line-strong')}>
+    <span aria-hidden className={cx('relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors duration-200', checked ? 'bg-terra' : 'bg-paper-2 ring-1 ring-inset ring-line-strong')}>
       <span className={cx('absolute top-[2px] size-[27px] rounded-full bg-cream shadow-[0_1px_3px_rgb(43_38_34/0.25)] transition-transform duration-200 ease-out-soft', checked ? 'translate-x-[22px]' : 'translate-x-[2px]')} />
     </span>
   );
@@ -240,7 +240,7 @@ export function Toggle({ checked, onChange, label, description, className }: { c
   return (
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={cx('flex min-h-14 w-full items-center justify-between gap-4 py-3 text-left', className)}>
       <span className="min-w-0">
-        <span className="block text-body font-medium">{label}</span>
+        <span className="block text-copy font-medium">{label}</span>
         {description && <span className="block text-small text-ink-soft">{description}</span>}
       </span>
       <SwitchTrack checked={checked} />
@@ -258,7 +258,7 @@ export function Segmented<T extends string | number>({ value, onChange, options,
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cx('min-h-9 flex-1 rounded-full px-2 text-label transition-colors duration-200', value === o.value ? 'bg-cream text-ink shadow-soft' : 'text-ink-soft active:text-ink')}
+          className={cx('relative min-h-9 flex-1 rounded-full px-2 text-label transition-colors duration-200 before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""]', value === o.value ? 'bg-cream text-ink shadow-soft' : 'text-ink-soft active:text-ink')}
         >
           {o.label}
         </button>

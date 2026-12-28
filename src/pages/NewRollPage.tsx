@@ -38,7 +38,8 @@ export default function NewRollPage() {
   const toast = useToast();
   const reduce = useReducedMotion();
   const { data: group, loading } = useGroup(gid);
-  const [name, setName] = useState('');
+  // starts on the first suggestion, so Load is live on arrival; focusing a suggested name selects it to type over
+  const [name, setName] = useState<string>(ROLL_NAME_SUGGESTIONS[0]);
   const [capacity, setCapacity] = useState<number>(DEFAULT_CAPACITY);
   const [mode, setMode] = useState<DevelopMode>('either');
   const defaultDate = useMemo(() => {
@@ -81,10 +82,20 @@ export default function NewRollPage() {
 
         <div>
           <Field label="Roll name">
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="October Memories" maxLength={LIMITS.rollName} />
+            <TextInput
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onFocus={(e) => {
+                const el = e.currentTarget;
+                // after the tap has placed the caret (mobile Safari would undo an immediate select)
+                if (ROLL_NAME_SUGGESTIONS.includes(el.value)) requestAnimationFrame(() => el.select());
+              }}
+              placeholder="Name this roll"
+              maxLength={LIMITS.rollName}
+            />
           </Field>
           <div className="mt-3 flex flex-wrap gap-2">
-            {ROLL_NAME_SUGGESTIONS.slice(0, 6).map((s) => <Chip key={s} onClick={() => setName(s)}>{s}</Chip>)}
+            {ROLL_NAME_SUGGESTIONS.slice(0, 6).map((s) => <Chip key={s} selected={name === s} onClick={() => setName(s)}>{s}</Chip>)}
           </div>
         </div>
 

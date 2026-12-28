@@ -13,6 +13,12 @@ const ICON: Record<string, ComponentType<LucideProps>> = { joined: UserPlus, rol
 
 type Item = ReturnType<typeof useNotifications>['data'][number];
 
+/** The server words a developed roll as "Your Roll A roll is developed!"; say it once: "Roll A is developed!". */
+function titleOf(n: Item) {
+  const m = n.kind === 'developed' ? /^Your (.+) roll is developed!$/.exec(n.title) : null;
+  return m ? `${m[1]} is developed!` : n.title;
+}
+
 function Row({ n }: { n: Item }) {
   const Icon = ICON[n.kind] ?? Images;
   return (
@@ -22,7 +28,7 @@ function Row({ n }: { n: Item }) {
           <Icon className="size-5" strokeWidth={1.75} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-label text-ink">{n.title}</span>
+          <span className="line-clamp-2 text-label text-ink">{titleOf(n)}</span>
           {n.body && <span className="mt-0.5 line-clamp-2 text-small text-ink-soft">{n.body}</span>}
           <span className="mt-1 block text-caption text-ink-faint">{relativeTime(n.createdAt)}</span>
         </span>

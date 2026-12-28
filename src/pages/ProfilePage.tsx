@@ -29,7 +29,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /** A tappable row in a section: icon · label · chevron (or nothing for actions). */
-const ROW = 'flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left text-body font-medium transition-colors active:bg-paper-2';
+const ROW = 'flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left text-copy font-medium transition-colors active:bg-paper-2';
 const ICON = { className: 'size-5 shrink-0 text-ink-soft', strokeWidth: 1.75, 'aria-hidden': true } as const;
 const CHEVRON = <ChevronRight className="size-[18px] shrink-0 text-ink-faint" aria-hidden />;
 
@@ -97,7 +97,7 @@ export default function ProfilePage() {
             </div>
             <Button size="sm" variant="secondary" className="shrink-0" onClick={() => { setName(profile.displayName); setCity(profile.city); setBio(profile.bio); setEditing(true); }}>Edit</Button>
           </div>
-          {profile.bio && <p className="text-body text-ink">{profile.bio}</p>}
+          {profile.bio && <p className="text-copy text-ink">{profile.bio}</p>}
         </div>
 
         <Section title="Your groups">
@@ -137,7 +137,7 @@ export default function ProfilePage() {
               />
             ) : (
               <div className="px-4 py-3">
-                <p className="text-body font-medium">Push on this device</p>
+                <p className="text-copy font-medium">Push on this device</p>
                 <p className="text-small text-ink-soft">
                   {push === 'blocked' ? 'Blocked — allow notifications for this site in your browser or phone settings.' : 'On iPhone, add FilmRoll to your Home Screen (Share → Add to Home Screen) and open it from there to turn on push.'}
                 </p>

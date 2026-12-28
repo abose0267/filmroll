@@ -56,7 +56,7 @@ function useUnread() {
 function Badge({ n }: { n: number }) {
   if (!n) return null;
   // ink on coral 4.6:1, on the light bar and the dark one alike
-  return <span aria-hidden className="absolute -right-1.5 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-ink">{n > 9 ? '9+' : n}</span>;
+  return <span aria-hidden className="absolute left-0 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-ink">{n > 9 ? '9+' : n}</span>;
 }
 
 export function useNavShutter(s: NavShutter | null) {
@@ -105,7 +105,7 @@ function NavItem({ d, dark, unread, className }: { d: (typeof DESTS)[number]; da
           <span className={cx('relative grid h-7 w-[52px] place-items-center rounded-full transition-colors duration-200', isActive && (dark ? 'bg-white/10' : 'bg-ink/8'))}>
             {icon}
             {d.id === 'activity' && (
-              <span className="absolute left-1/2 top-0 ml-[3px]">
+              <span className="absolute left-1/2 top-0 ml-[4px]">
                 <Badge n={unread} />
               </span>
             )}
@@ -146,8 +146,8 @@ export function TabBar({ dark, shutter }: { dark?: boolean; shutter?: NavShutter
       className={cx('fixed inset-x-0 bottom-0 z-40 border-t transition-colors duration-200', dark ? 'border-white/6 bg-body' : 'border-line bg-cream/95 backdrop-blur-md')}
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
-      <div className="mx-auto grid h-14 max-w-[480px] grid-cols-3">
-        {DESTS.map((d) => (d.id === 'camera' && shutter ? <BarShutter key={d.id} shutter={shutter} /> : <NavItem key={d.id} d={d} dark={dark} unread={unread} className="h-14" />))}
+      <div className="mx-auto grid h-[56px] max-w-[480px] grid-cols-3">
+        {DESTS.map((d) => (d.id === 'camera' && shutter ? <BarShutter key={d.id} shutter={shutter} /> : <NavItem key={d.id} d={d} dark={dark} unread={unread} className="h-[56px]" />))}
       </div>
     </nav>
   );

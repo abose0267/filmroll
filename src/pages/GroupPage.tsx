@@ -14,6 +14,7 @@ import { PRESETS } from '@shared/presets';
 import { formatInviteCode } from '@shared/validation';
 import type { GroupDoc, MemberDoc, RollDoc } from '@shared/types';
 import { cardTheme, tint } from './GroupsPage';
+import { buttonOnTheme } from '@/lib/theme';
 import PushPrompt from '@/components/PushPrompt';
 
 const InviteQr = lazy(() => import('@/components/InviteQr'));
@@ -101,7 +102,7 @@ function ActiveRoll({ group, roll, members, myUid }: { group: GroupDoc; roll: Ro
         <span className="inline-flex h-[26px] shrink-0 items-center rounded-full px-2.5 text-caption" style={{ background: tint(t.fg, 0.12) }}>{PRESETS[roll.preset].name}</span>
       </div>
       <h2 id="active-roll" className={cx('mt-1.5 line-clamp-2 break-words font-display', long ? 'text-[1.375rem] leading-[1.2]' : 'text-title')}>{roll.name}</h2>
-      <p className={cx('mt-1 text-small', t.soft)}>{developLine(roll, Date.now())}</p>
+      <p className={cx('mt-1 text-small', t.soft)}>{developLine(roll, Date.now(), undefined, undefined, { count: false })}</p>
       <div className="mt-5 flex justify-center">
         <DisposableCamera preset={roll.preset} width={200} counter={false} />
       </div>
@@ -121,7 +122,7 @@ function ActiveRoll({ group, roll, members, myUid }: { group: GroupDoc; roll: Ro
         {mine ? `You’ve tucked away ${mine} ${mine === 1 ? 'memory' : 'memories'}.` : 'You haven’t added a shot yet.'}
       </p>
       {roll.status === 'active' && remaining > 0 && (
-        <Button size="lg" variant="onTheme" theme={t} className="mt-5 w-full" onClick={() => nav(`/?g=${roll.groupId}`)}>
+        <Button size="lg" variant="onTheme" theme={buttonOnTheme(t)} className="mt-5 w-full" onClick={() => nav(`/?g=${roll.groupId}`)}>
           Capture a memory
         </Button>
       )}
@@ -196,7 +197,7 @@ export default function GroupPage() {
             <p className="rounded-[18px] border-[1.5px] border-dashed border-line-strong p-5 text-center text-small text-ink-soft">Developed rolls land here once this roll develops.</p>
           ) : (
             <>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-x-3 gap-y-5">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-x-3 gap-y-5">
                 {developed.slice(0, 6).map((r) => (
                   <Link key={r.id} to={`/g/${group.id}/r/${r.id}`} className="block rounded-[14px] text-center active:bg-ink/5">
                     <span aria-hidden className="block"><FilmCanister preset={r.preset} title="" sub={`${r.exposuresUsed} EXP`} className="mx-auto h-[120px]" /></span>

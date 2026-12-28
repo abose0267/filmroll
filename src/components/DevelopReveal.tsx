@@ -36,7 +36,7 @@ export default function DevelopReveal({ roll, groupName, photos, onDone }: { rol
         <div>
           <p className="text-eyebrow uppercase text-amber">Your film is developed</p>
           <h1 className="mt-1 break-words font-display text-title">{roll.name}</h1>
-          <p className="mt-1 text-body text-cream/68">{photos.length} memories from {groupName}</p>
+          <p className="mt-1 text-copy text-cream/68">{photos.length} memories from {groupName}</p>
         </div>
         <Button size="lg" variant="onDark" onClick={onDone}>Open the album</Button>
       </div>

@@ -6,7 +6,7 @@ import { ProfileButton } from '@/components/AppShell';
 import { AvatarStack, Button, buttonClass, cx, EmptyState, Field, Segmented, Sheet, Spinner, TextInput } from '@/components/ui';
 import { DisposableCamera, FilmCanister, RollProgress } from '@/components/film';
 import { seen } from '@/lib/format';
-import { textOnTheme } from '@/lib/theme';
+import { buttonOnTheme, textOnTheme } from '@/lib/theme';
 import { developLine } from '@/lib/develop';
 import { normalizeInviteCode } from '@shared/validation';
 import type { GroupDoc, RollDoc } from '@shared/types';
@@ -38,7 +38,10 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
           <h2 className="min-w-0 truncate font-display text-section">{group.name}</h2>
           <AvatarStack people={group.memberPreview.map((m) => ({ uid: m.uid, name: m.name, photoURL: m.photoURL }))} size={28} max={4} ring={t.bg} />
         </div>
-        <p className={cx('mt-0.5 text-small', t.soft)}>{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
+        <p className={cx('mt-0.5 text-small', t.soft)}>
+          {group.memberCount === 1 ? 'Just you' : `${group.memberCount} friends`}
+          {group.developedCount > 0 && ` · ${group.developedCount} developed`}
+        </p>
         {active ? (
           <div className="mt-4 flex items-center gap-4">
             <DisposableCamera preset={active.preset} width={88} counter={false} className="shrink-0" />
@@ -46,7 +49,7 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
               <p className="break-words text-card">{active.name}</p>
               <p className="mt-0.5 text-small">{active.exposuresUsed} / {active.capacity} memories captured</p>
               <RollProgress className="mt-2" height={4} used={active.exposuresUsed} capacity={active.capacity} fg={t.fg} track={tint(t.fg, 0.18)} />
-              {active.status === 'developing' && <p className={cx('mt-1.5 text-small', t.soft)}>{developLine(active, Date.now())}</p>}
+              {active.status === 'developing' && <p className={cx('mt-1.5 text-small', t.soft)}>{developLine(active, Date.now(), undefined, undefined, { count: false })}</p>}
             </div>
           </div>
         ) : (
@@ -54,9 +57,9 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
         )}
       </Link>
       {active?.status === 'active' ? (
-        <Button size="sm" variant="onTheme" theme={t} className="mt-4" onClick={() => nav(`/?g=${group.id}`)}>Take a shot</Button>
+        <Button size="sm" variant="onTheme" theme={buttonOnTheme(t)} className="mt-4" onClick={() => nav(`/?g=${group.id}`)}>Take a shot</Button>
       ) : !active ? (
-        <Button size="sm" variant="onTheme" theme={t} className="mt-4" onClick={() => nav(`/g/${group.id}/new-roll`)}>Start a roll</Button>
+        <Button size="sm" variant="onTheme" theme={buttonOnTheme(t)} className="mt-4" onClick={() => nav(`/g/${group.id}/new-roll`)}>Start a roll</Button>
       ) : null}
     </article>
   );
@@ -155,8 +158,8 @@ export default function GroupsPage() {
         <div className="space-y-3">
           {groups.map((g) => <GroupCard key={g.id} group={g} roll={rolls.find((r) => r.groupId === g.id)} />)}
           <div className="grid grid-cols-2 gap-3 pt-3">
-            <Link to="/g/new" className={cx(buttonClass('secondary'), 'h-12')}><Plus className="size-5" strokeWidth={1.75} />New group</Link>
-            <Button variant="secondary" className="h-12" icon={<Ticket className="size-5" strokeWidth={1.75} />} onClick={() => setJoining(true)}>Join</Button>
+            <Link to="/g/new" className={cx(buttonClass('secondary'), 'h-12 whitespace-nowrap')}><Plus className="size-5" strokeWidth={1.75} />New group</Link>
+            <Button variant="secondary" className="h-12 whitespace-nowrap" icon={<Ticket className="size-5" strokeWidth={1.75} />} onClick={() => setJoining(true)}>Join</Button>
           </div>
         </div>
       )}

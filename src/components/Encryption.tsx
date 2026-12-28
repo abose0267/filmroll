@@ -40,7 +40,7 @@ const CONS = [
 /** Plain-language pros and cons, shown before turning encryption on. */
 export function EncryptionExplainer() {
   return (
-    <div className="space-y-5 text-body">
+    <div className="space-y-5 text-copy">
       <p className="text-ink-soft">
         Think of it like a lockbox: each photo is locked on the phone that took it, and only the phones of people in this group have the key.
       </p>
@@ -103,7 +103,7 @@ export function GroupEncryption({ on, canEdit, onChange }: { on: boolean; canEdi
       </Sheet>
       <Sheet open={sheet === 'off'} onClose={() => setSheet(null)} title="Turn off encryption?">
         <div className="space-y-4 pb-4">
-          <p className="text-body text-ink-soft">New photos will upload without end-to-end encryption (they’re still private to the group and hidden until the roll develops). Photos already taken stay locked and keep needing your phones’ keys.</p>
+          <p className="text-copy text-ink-soft">New photos will upload without end-to-end encryption (they’re still private to the group and hidden until the roll develops). Photos already taken stay locked and keep needing your phones’ keys.</p>
           <Button variant="danger" className="w-full" loading={busy} onClick={() => apply(false)}>Turn off for new photos</Button>
         </div>
       </Sheet>
@@ -174,7 +174,7 @@ export function RecoveryCodeSection() {
 
       <Sheet open={!!code} onClose={() => setCode(null)} title="Your recovery code">
         <div className="space-y-4 pb-4">
-          <p className="text-body text-ink-soft">Write it down or save it in your password manager. FilmRoll can’t show it again or reset it{status?.backup ? ', and any older code stops working' : ''}.</p>
+          <p className="text-copy text-ink-soft">Write it down or save it in your password manager. FilmRoll can’t show it again or reset it{status?.backup ? ', and any older code stops working' : ''}.</p>
           <button
             onClick={() => code && navigator.clipboard?.writeText(code).then(() => setCopied(true), () => undefined)}
             className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-paper-2 px-4 py-4 font-mono text-lg tracking-wider text-ink active:scale-[0.99]"

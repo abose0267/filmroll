@@ -57,7 +57,7 @@ export default function SignInPage() {
     <div className="mx-auto min-h-full max-w-lg pb-safe">
       <PageHeader back="/" title={mode === 'reset' ? 'Reset password' : invited ? (mode === 'signup' ? 'You’re invited' : 'Sign in to join') : mode === 'signup' ? 'Create your account' : 'Welcome back'} />
       <div className="px-5 pb-6">
-        {invited && mode === 'signup' && <p className="text-body text-ink-soft">Make an account to join your friends’ roll. It takes a minute.</p>}
+        {invited && mode === 'signup' && <p className="text-copy text-ink-soft">Make an account to join your friends’ roll. It takes a minute.</p>}
         {mode !== 'reset' && (
           <div className={cx('space-y-5', invited && mode === 'signup' ? 'mt-6' : 'mt-2')}>
             <GoogleButton next={next} />

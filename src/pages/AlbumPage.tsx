@@ -13,6 +13,12 @@ import { dateRange, markSeen, seen } from '@/lib/format';
 import { developLine } from '@/lib/develop';
 import { PRESETS } from '@shared/presets';
 
+/**
+ * On a short upright phone the cover is held to about 46svh so Save all stays above the tab bar: the collage
+ * (the cover's first child, 20rem × 18rem) scales down at its own 10:9 shape, never below 10rem wide.
+ */
+const COVER_CAP = 'portrait:[@media(max-height:700px)]:[&>div:first-child]:aspect-[10/9] portrait:[@media(max-height:700px)]:[&>div:first-child]:h-auto portrait:[@media(max-height:700px)]:[&>div:first-child]:w-[min(100%,20rem,max(10rem,calc((46svh-9.5rem)*10/9)))]';
+
 export default function AlbumPage() {
   const { gid, rid } = useParams();
   const [params, setParams] = useSearchParams();
@@ -81,7 +87,7 @@ export default function AlbumPage() {
       <PageHeader back={`/g/${group.id}`} title={roll.name} sub={group.name} right={<Button size="sm" variant="ghost" icon={<Play className="size-4" strokeWidth={1.75} />} onClick={() => setRevealing(true)} aria-label="Replay the reveal">Replay</Button>} />
       <div className="space-y-8 px-5 pb-8 pt-2">
         <div className="grid gap-4 [@media(orientation:landscape)_and_(max-height:500px)]:grid-cols-2 [@media(orientation:landscape)_and_(max-height:500px)]:items-start">
-          <AlbumCover roll={roll} groupName={group.name} photos={photos} />
+          <AlbumCover roll={roll} groupName={group.name} photos={photos} className={COVER_CAP} />
           {/* right under the hero, so Save all is in reach without scrolling on a small phone */}
           <div className="space-y-2">
             {photos.length > 0 && !pLoading && <SaveRoll gid={group.id} rid={roll.id} groupName={group.name} rollName={roll.name} photos={photos} />}

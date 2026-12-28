@@ -17,7 +17,7 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <li className="flex min-h-14 items-center gap-3 px-4 py-3 text-left">
       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink font-mono text-sm text-cream" aria-hidden>{n}</span>
-      <span className="min-w-0 text-body leading-snug text-ink">{children}</span>
+      <span className="min-w-0 text-copy leading-snug text-ink">{children}</span>
     </li>
   );
 }
@@ -72,7 +72,7 @@ export default function InstallGate({ onSkip }: { onSkip: () => void }) {
           transition={{ type: 'spring', damping: 16 }}
         />
         <h1 id="install-title" className="mt-6 font-display text-title [@media(max-height:700px)]:mt-4 [@media(orientation:landscape)_and_(max-height:500px)]:mt-0">Put FilmRoll on your home screen</h1>
-        <p className="mt-2 text-body text-ink-soft">It’s a camera — keep it one tap away. Installed, it opens full-screen and can tell you when your film develops.</p>
+        <p className="mt-2 text-copy text-ink-soft">It’s a camera — keep it one tap away. Installed, it opens full-screen and can tell you when your film develops.</p>
 
         {invite && (
           <div className="mt-6 w-full rounded-[22px] bg-cream p-5 ring-1 ring-line">

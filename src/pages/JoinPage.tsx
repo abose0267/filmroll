@@ -79,7 +79,7 @@ export default function JoinPage() {
         {error ? (
           <>
             <h1 className="mt-6 font-display text-title">Hmm, that invite didn’t work</h1>
-            <p className="mt-2 text-body text-ink-soft">{error}</p>
+            <p className="mt-2 text-copy text-ink-soft">{error}</p>
             <Link to="/" className={cx(buttonClass('secondary'), 'mt-6')}>Go home</Link>
           </>
         ) : preview && (

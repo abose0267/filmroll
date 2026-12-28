@@ -64,7 +64,7 @@ export default function LandingPage() {
           <DisposableCamera preset="classic35" counter={false} width={200} className={cx('[@media(max-height:700px)]:w-[170px] [@media(max-height:700px)]:h-auto', '[@media(orientation:landscape)_and_(max-height:500px)]:w-[180px] [@media(orientation:landscape)_and_(max-height:500px)]:h-auto')} />
         </motion.div>
         <h1 className="mt-6 font-display text-hero [@media(max-height:700px)]:mt-4">FilmRoll</h1>
-        <p className="mt-2 text-body text-ink-soft">{TAGLINE}</p>
+        <p className="mt-2 text-copy text-ink-soft">{TAGLINE}</p>
         <ol className={cx('mt-8 w-full divide-y divide-line overflow-hidden rounded-[14px] bg-cream text-left ring-1 ring-line [@media(max-height:700px)]:mt-5', '[@media(orientation:landscape)_and_(max-height:500px)]:hidden')}>
           {STEPS.map(([t, d], i) => (
             <li key={t} className="flex min-h-14 items-center gap-3 px-4 py-3 [@media(max-height:700px)]:min-h-12 [@media(max-height:700px)]:py-2">

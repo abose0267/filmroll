@@ -46,7 +46,7 @@ export default function AboutPage() {
           <DisposableCamera preset="softPastel" counter={false} width={180} />
           <div className="space-y-2">
             <h2 className="font-display text-section">{TAGLINE}</h2>
-            <p className="mx-auto max-w-[340px] text-body text-ink-soft">
+            <p className="mx-auto max-w-[340px] text-copy text-ink-soft">
               FilmRoll is a shared disposable camera for friends who live apart. Everyone adds moments from their own day to the same roll — but nobody sees
               anything until it develops. Then the whole group discovers how those moments fit together.
             </p>

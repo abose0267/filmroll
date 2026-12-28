@@ -42,8 +42,8 @@
   --text-card: 1.0625rem;
   --text-card--line-height: 1.3;
   --text-card--font-weight: 600;
-  --text-body: 1rem;
-  --text-body--line-height: 1.5;
+  --text-copy: 1rem;
+  --text-copy--line-height: 1.5;
   --text-small: 0.875rem;
   --text-small--line-height: 1.45;
   --text-label: 0.875rem;
@@ -79,7 +79,7 @@
   color-scheme: light;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --nav-h: calc(3.5rem + 1px); /* the bar is h-14 plus its 1 px top border; rem so it grows with larger text */
+  --nav-h: 57px; /* the bar's row is a fixed 56 px plus its 1 px top border, at any text size */
   --rail-w: 72px;
 }
 /* Sideways phones (landscape, 500 px tall or less): the bar becomes a left rail, so nothing is
@@ -130,7 +130,10 @@ body {
 .pl-rail { padding-left: calc(var(--rail-w) + env(safe-area-inset-left, 0px)); }
 .eyebrow { font-size: var(--text-eyebrow); line-height: var(--text-eyebrow--line-height); letter-spacing: var(--text-eyebrow--letter-spacing); font-weight: 600; text-transform: uppercase; }
 
-.font-display { font-variation-settings: 'opsz' 96; }
+.font-display { font-optical-sizing: auto; font-variation-settings: normal; }
+/* big titles keep the editorial cut; 20 px section titles use a text cut so word spaces don't collapse */
+.font-display.text-title, .font-display.text-hero { font-variation-settings: 'opsz' 72; }
+.font-display.text-section { font-variation-settings: 'opsz' 32; letter-spacing: 0; }
 
 /* Film strip sprocket holes */
 .sprockets {

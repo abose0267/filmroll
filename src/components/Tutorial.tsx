@@ -161,7 +161,7 @@ export default function Tutorial({ onDone }: { onDone: () => void }) {
             <div className="grid h-[200px] shrink-0 place-items-center [@media(max-height:700px)]:h-[160px] [@media(max-height:700px)]:scale-[0.85]" aria-hidden>{step.art}</div>
             <p className="mt-6 text-caption text-ink-faint [@media(max-height:700px)]:mt-3">{i + 1} of {STEPS.length}</p>
             <h2 className="mt-1 font-display text-title">{step.title}</h2>
-            <p className="mx-auto mt-2 max-w-[320px] text-body text-ink-soft">{step.body}</p>
+            <p className="mx-auto mt-2 max-w-[320px] text-copy text-ink-soft">{step.body}</p>
             </div>
           </motion.div>
         </AnimatePresence>

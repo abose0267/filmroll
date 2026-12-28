@@ -289,7 +289,7 @@ export function AlbumCover({ roll, groupName, photos, className }: { roll: RollD
       </div>
       {/* text that reads on the canister's colour (ink on coral, a band on mid tones) */}
       <div className={cx(on.scrim && '-mx-2 rounded-2xl px-2 py-1.5')} style={{ color: on.fg, background: on.scrim ? SCRIM : undefined }}>
-        <p className={cx('font-mono text-[11px] uppercase tracking-[0.2em]', on.soft)}>{groupName}</p>
+        <p className={cx('eyebrow truncate', on.soft)}>{groupName}</p>
         <h2 className="font-display text-3xl font-semibold leading-tight">{roll.name}</h2>
         <p className={cx('mt-1 text-sm', on.soft)}>
           {roll.exposuresUsed} {roll.exposuresUsed === 1 ? 'memory' : 'memories'} · developed {roll.developedAt ? new Date(roll.developedAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : ''}
