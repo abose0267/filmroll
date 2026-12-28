@@ -6,9 +6,9 @@
   --color-cream: #fff8ef;
   --color-ink: #2b2622;
   --color-ink-soft: #6b5f55;
-  --color-ink-faint: #a39586;
+  --color-ink-faint: #74665a; /* 4.7:1 on paper (was #a39586, 2.5:1) */
   --color-coral: #d9714e;
-  --color-coral-deep: #b9573a;
+  --color-coral-deep: #a54b31; /* text on paper 4.9:1 (was #b9573a, 3.96:1) */
   --color-amber: #e2a548;
   --color-sage: #8f9f80;
   --color-line: #e2d5c2;
@@ -38,6 +38,11 @@ body,
 body {
   margin: 0;
   background: var(--color-paper);
+  transition: background-color 150ms;
+}
+/* While the camera is up the whole page is the camera's body (tablets show no cream bands). */
+body.camera-up { background: var(--color-body); }
+body {
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -82,8 +87,127 @@ body {
 .no-scrollbar { scrollbar-width: none; }
 
 button, a, [role='button'] { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--color-coral); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--color-coral-deep); outline-offset: 2px; border-radius: 6px; }
+/* On the dark camera the focus ring is cream (coral means the shutter, and cream reads 9:1 on the body). */
+main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Note screen: with no room for the frame card (a short screen, the keyboard up) it goes,
+   and the status line shows the frame number instead, so Done always stays in view. */
+.note-stage { container: note-stage / size; }
+.note-frame-no { display: none; }
+/* portrait: the lock shows in the status line only once the "Encrypted" reminder has gone */
+.note-lock { display: none; }
+/* The card is its own container, so what's printed on it is sized by the card itself (not its slot):
+   the number scales with the card and stays clear of the sprocket rows (16 px from each edge),
+   and a small card keeps just its number. */
+.note-card { container-type: size; }
+.note-card-no { font-size: clamp(14px, 28cqh, 30px); line-height: 1; }
+@container (max-height: 120px) {
+  .note-card-word { display: none; }
+}
+/* Portrait note: the card shows while its slot keeps about 88 px beside the fields and Done;
+   below that its cell goes too, so the fields start right under the readout (no empty band).
+   In em: larger text needs more room for the fields, so the card goes sooner. */
+@container note-stage (max-height: 22em) {
+  .note-card-cell { display: none; }
+  .note-frame-no { display: inline; }
+  /* no room for the card, no room for the reminder either (the lock stays, in the status line) */
+  .note-peek { display: none; }
+  .note-lock { display: inline; }
+}
+
+/* a scroll box with more below fades its bottom 16 px (set by scrollFade) */
+.scroll-fade[data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+
+/* the Location row: with under 12em of width (large text on a small phone) the city chip goes, so
+   the field keeps room for its whole placeholder */
+.note-loc { container: note-loc / inline-size; }
+@container note-loc (max-width: 12em) {
+  .note-city { display: none; }
+}
+
+/* ---------- camera stage geometry ----------
+   The readout and the viewfinder are placed from the same numbers (computed once on .cam-geo
+   from the stage's own size), so neither moves between the camera, note and end-of-roll stages,
+   whatever the readout says. Registered so the container units resolve here, not where used. */
+@property --vf-w { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --vf-h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --vf-x { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --ro-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --vf-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --g-top { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --ctl { syntax: '<length>'; inherits: true; initial-value: 88px; }
+
+/* Portrait: the stage sits between the top bar and the bottom (tab bar or screen edge).
+   --ctl is the control row under the viewfinder. --chip is where its first control starts, measured
+   up from the row's top (the WIND chip on Home sits 6 px above it; on /camera the row's controls
+   start inside it, so it's negative). The free space is split evenly above the readout and below
+   the frame (to that first control), with at least 8 px on each side. */
+.cam-body { container-type: size; }
+.cam-geo {
+  --ctl: 88px;
+  --chip: 6px;
+  --side: 40px;
+  --st-h: calc(100cqh - var(--ctl));
+  --vf-w: min(100cqw - var(--side), (var(--st-h) - 16px - 1.75rem - 8px - var(--chip)) * 0.75, 28rem);
+  --vf-h: calc(var(--vf-w) * 4 / 3);
+  --ro-top: max(8px, (var(--st-h) - var(--chip) - 1.75rem - 8px - var(--vf-h)) / 2);
+  --vf-top: calc(var(--ro-top) + 1.75rem + 8px);
+}
+/* /camera: a 112 px row (16 px above its controls, 12 below) whose WIND chip starts 4 px into it */
+.cam-geo.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); --chip: -4px; }
+/* Short phones (320×568): a slimmer row (its chip 2 px into it), a full-width readout. */
+.cam-geo.cam-compact { --ctl: 82px; --chip: -2px; --side: 32px; }
+.cam-geo.cam-compact.cam-full { --ctl: calc(112px + max(var(--safe-bottom) - 12px, 0px)); --chip: -8px; }
+
+/* Landscape: the region between the rail and the control column. Title row, readout, then the
+   4:3 viewfinder, centred as one group. On tablets and computers the control column sits 24 px
+   to the right of the viewfinder and the whole group is centred (--shift). */
+.cam-land { container-type: size; }
+.cam-land-geo {
+  --head: calc(2.75rem + 4px + 1.75rem + 8px);
+  --room-w: calc(100cqw - 32px);
+  --vf-h: min(100cqh - var(--head) - 16px, var(--room-w) * 0.75, 640px);
+  --vf-w: calc(var(--vf-h) * 4 / 3);
+  --vf-x: calc((100cqw - var(--vf-w)) / 2);
+  --g-top: max(8px, (100cqh - var(--vf-h) - var(--head)) / 2);
+  --vf-top: calc(var(--g-top) + var(--head));
+}
+.cam-land-geo.cam-land-big {
+  --room-w: calc(100cqw - 48px - 24px - var(--ctl-w));
+  --vf-x: calc((100cqw - var(--vf-w) - 24px - var(--ctl-w)) / 2);
+}
+
+/* Landscape note: the card goes when its cell is too narrow (the status line shows the frame number). */
+.note-card-land { display: contents; }
+/* below this the card's cell would be under 120 px wide: it goes, and the fields are centred */
+.note-land { container: note-land / inline-size; }
+@container note-land (max-width: 423px) {
+  .note-land-cell { display: none; }
+  .note-frame-no { display: inline; }
+}
+
+/* End of the roll: the film strip goes when the stage is short (large text, landscape).
+   In em, so a larger text size needs a taller stage to keep it. */
+.end-stage { container-type: size; }
+@container (max-height: 25em) {
+  .end-strip { display: none; }
+}
+@container (max-height: 18em) {
+  .end-copy { display: none; }
+}
+
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+
+/* The wind coach's ghost thumb: fades in, slides the way the wheel winds, fades out, rests. */
+@keyframes coach-x { 0% { opacity: 0; transform: translateX(0); } 10% { opacity: 1; transform: translateX(0); } 62% { opacity: 1; transform: translateX(var(--coach)); } 76%, 100% { opacity: 0; transform: translateX(var(--coach)); } }
+@keyframes coach-y { 0% { opacity: 0; transform: translateY(0); } 10% { opacity: 1; transform: translateY(0); } 62% { opacity: 1; transform: translateY(var(--coach)); } 76%, 100% { opacity: 0; transform: translateY(var(--coach)); } }
+.coach-x { animation: coach-x 2.1s ease-in-out infinite; }
+.coach-y { animation: coach-y 2.1s ease-in-out infinite; }

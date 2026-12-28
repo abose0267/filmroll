@@ -3,11 +3,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ClipboardPaste, Plus, Ticket } from 'lucide-react';
 import { useActiveRolls, useDevelopedRolls, useMyGroups } from '@/hooks/useData';
 import { ProfileButton } from '@/components/AppShell';
-import { AvatarStack, Button, EmptyState, Field, Segmented, Sheet, Spinner, TextInput } from '@/components/ui';
+import { AvatarStack, Button, cx, EmptyState, Field, Segmented, Sheet, Spinner, TextInput } from '@/components/ui';
 import { DisposableCamera, FilmCanister } from '@/components/film';
 import { seen } from '@/lib/format';
-import { GROUP_THEMES } from '@shared/constants';
-import { developLabel, shotsRemaining } from '@shared/rolls';
+import { textOnTheme } from '@/lib/theme';
+import { shotsRemaining } from '@shared/rolls';
+import { developLine } from '@/lib/develop';
 import { normalizeInviteCode } from '@shared/validation';
 import type { GroupDoc, RollDoc } from '@shared/types';
 
@@ -18,12 +19,12 @@ export function greeting() {
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
-export function themeOf(g: Pick<GroupDoc, 'theme'>) {
-  return GROUP_THEMES.find((t) => t.id === g.theme) ?? GROUP_THEMES[0];
-}
+export { themeOf } from '@/lib/theme';
+/** The theme for cards with text on them (textOnTheme: ink where the theme's own text is too faint). */
+export const cardTheme = (g: Pick<GroupDoc, 'theme'>) => textOnTheme(g);
 
 function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
-  const t = themeOf(group);
+  const t = cardTheme(group);
   const nav = useNavigate();
   const active = roll && (roll.status === 'active' || roll.status === 'developing');
   return (
@@ -32,7 +33,7 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="truncate font-display text-2xl font-semibold">{group.name}</h2>
-            <p className="text-sm opacity-75">{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
+            <p className={cx('text-sm', t.soft)}>{group.memberCount} {group.memberCount === 1 ? 'friend' : 'friends'} · {group.developedCount} developed</p>
           </div>
           <AvatarStack people={group.memberPreview.map((m) => ({ uid: m.uid, name: m.name, photoURL: m.photoURL }))} size={28} max={4} />
         </div>
@@ -42,14 +43,14 @@ function GroupCard({ group, roll }: { group: GroupDoc; roll?: RollDoc }) {
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 font-semibold leading-snug">{roll.name}</p>
               <p className="font-mono text-sm">{roll.exposuresUsed} / {roll.capacity} memories captured</p>
-              <p className="text-sm opacity-75">{roll.status === 'developing' ? 'Developing now…' : developLabel(roll)}</p>
+              <p className={cx('text-sm', t.soft)}>{developLine(roll, Date.now())}</p>
             </div>
           </div>
         ) : (
           <p className="mt-4 rounded-2xl bg-black/5 px-4 py-3 text-sm">No roll in the camera. Start one for the group.</p>
         )}
       </Link>
-      <div className="flex gap-2 px-5 pb-5">
+      <div className="flex flex-wrap gap-2 px-5 pb-5">
         {active && roll?.status === 'active' ? (
           <Button size="sm" variant="dark" onClick={() => nav(`/?g=${group.id}`)}>Take a shot</Button>
         ) : (
@@ -163,9 +164,11 @@ export default function GroupsPage() {
 
 /** First thing a new account sees: start a group or join one. */
 export function NoGroups({ onJoin }: { onJoin: () => void }) {
+  // on a short phone a smaller camera keeps both buttons above the tab bar
+  const short = typeof matchMedia !== 'undefined' && matchMedia('(max-height: 619px)').matches;
   return (
     <EmptyState
-      art={<DisposableCamera preset="softPastel" width={220} />}
+      art={<DisposableCamera preset="softPastel" width={short ? 160 : 220} />}
       title="Your first roll is waiting"
       action={
         <div className="flex flex-col gap-2">
