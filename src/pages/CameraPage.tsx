@@ -678,6 +678,16 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     return () => ro.disconnect();
   }, [stage, viewportLandscape]);
 
+  // The end of the roll follows the roll: when it develops while you're there, say so (once) and offer the album.
+  const tookLast = useRef(false);
+  const developedNow = stage === 'last' && roll.status === 'developed';
+  const saidDeveloped = useRef(false);
+  useEffect(() => {
+    if (!developedNow || saidDeveloped.current) return;
+    saidDeveloped.current = true;
+    announce(`${roll.name} just developed. Every shot is in the album now.`);
+  }, [developedNow, roll.name, announce]);
+
   // Focus: the note's region after the shutter (no keyboard popping up); the shutter after Done or Undo.
   const focusShutter = useRef(false);
   useEffect(() => {
@@ -946,7 +956,10 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     const kept = offlineShot || !navigator.onLine || state === 'queued' || state === 'failed';
     announce(kept ? 'Kept on this phone, uploads later.' : 'Shot saved.');
     // the counter already took this shot off at the shutter
-    if (remaining <= 0) return setStage('last');
+    if (remaining <= 0) {
+      tookLast.current = true;
+      return setStage('last');
+    }
     focusShutter.current = true;
     setStage('camera');
     if (kept) return; // the background save says where it is
@@ -1278,12 +1291,21 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
             </FilmStrip>
           </motion.div>
         </div>
-        <div className="space-y-2">
-          <h2 className="font-display text-3xl">That’s the whole roll!</h2>
-          <p className="end-copy text-cream/70">That was the last shot — your film is off to be developed.</p>
+        {/* the panel follows the roll: off to be developed → developing → developed, with the way in */}
+        <div className="space-y-2" data-end-state={roll.status}>
+          <h2 className="font-display text-3xl">{developedNow ? `${roll.name} just developed.` : 'That’s the whole roll!'}</h2>
+          <p className="end-copy text-cream/70">
+            {developedNow ? 'Every shot is in the album now.' : roll.status === 'developing' ? 'Developing now…' : 'That was the last shot — your film is off to be developed.'}
+          </p>
+          {developedNow && tookLast.current && <p className="end-copy text-sm text-amber">You took the last shot. You’re the first to see it.</p>}
         </div>
-        {/* quiet, not coral: it neither fires nor saves. A long group name wraps rather than cuts off. */}
-        <button className={cx(SLOT_QUIET, 'h-auto min-h-[56px] max-w-sm px-6 py-3 leading-tight')} onClick={leave}>Back to {group.name}</button>
+        <div className="flex w-full max-w-sm flex-col gap-3">
+          {developedNow && (
+            <button className={cx(SLOT_PRIMARY, 'h-auto min-h-[56px] px-6 py-3 leading-tight')} onClick={() => nav(`/g/${roll.groupId}/r/${roll.id}`)}>See the photos</button>
+          )}
+          {/* quiet, not coral: it neither fires nor saves. A long group name wraps rather than cuts off. */}
+          <button className={cx(SLOT_QUIET, 'h-auto min-h-[56px] px-6 py-3 leading-tight')} onClick={leave}>Back to {group.name}</button>
+        </div>
       </div>
     </div>
   );
