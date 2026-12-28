@@ -9,7 +9,7 @@ const WIND_DISTANCE = 200;
 const NOTCHES = 10;
 
 const GLOW = 'shadow-[0_0_0_2px_rgba(226,165,72,0.75),0_0_18px_2px_rgba(226,165,72,0.35)]';
-const CHIP = 'pointer-events-none absolute flex h-5 items-center rounded-full font-mono text-[12px] font-medium uppercase leading-none tracking-[0.16em] whitespace-nowrap';
+const CHIP = 'pointer-events-none absolute flex h-[20px] items-center rounded-full font-mono text-[12px] font-medium uppercase leading-none tracking-[0.16em] whitespace-nowrap';
 
 /**
  * The film-advance thumbwheel. Like a real disposable, you wind it after every
@@ -97,7 +97,8 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
       data-wheel
       className={cx(
         'relative touch-none select-none rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream/80',
-        vertical ? (compact ? 'h-20 w-14' : 'h-24 w-14') : compact ? 'h-12 w-24' : 'h-14 w-24',
+        // px, not rem: the camera's controls keep their size at large text (the viewfinder gives way instead)
+        vertical ? (compact ? 'h-[80px] w-[56px]' : 'h-[96px] w-[56px]') : compact ? 'h-[48px] w-[96px]' : 'h-[56px] w-[96px]',
       )}
       animate={!wound && !reduce ? { x: vertical ? 0 : [0, -3, 3, 0], y: vertical ? [0, -3, 3, 0] : 0 } : { x: 0, y: 0 }}
       transition={!wound && !reduce ? { duration: 0.5, repeat: Infinity, repeatDelay: 1.6 } : { duration: 0 }}

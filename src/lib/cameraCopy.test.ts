@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deniedHint, shortCopy } from './cameraCopy';
+import { deniedHint, readoutForms, shortCopy, tinyCopy } from './cameraCopy';
 
 describe('shortCopy', () => {
   it('maps every long line to ≤ 32 characters', () => {
@@ -9,6 +9,28 @@ describe('shortCopy', () => {
     expect(shortCopy('You’re in. 18 shots left on this roll.')).toBe('You’re in. 18 shots left.');
     expect(shortCopy('Develops Fri 8 PM · in 3 days')).toBe('Develops Fri 8 PM');
     expect(shortCopy('Wind the film to shoot')).toBe('Wind the film to shoot');
+  });
+});
+
+describe('tinyCopy', () => {
+  it('keeps the number and fits the narrowest readout', () => {
+    expect(tinyCopy('Develops when full · 11 to go')).toBe('11 to go · when full');
+    expect(tinyCopy('Develops Fri 8 PM · in 3 days')).toBe('Fri 8 PM · 3 days');
+    expect(tinyCopy('Develops Fri 8 PM, or when full')).toBe('Fri 8 PM or full');
+    expect(tinyCopy('Develops tomorrow, 8 PM')).toBe('tomorrow, 8 PM');
+    expect(tinyCopy('Drag the wheel to wind the film')).toBe('Drag the wheel ›');
+    expect(tinyCopy('Offline · shots wait on this phone')).toBe('Offline · kept here');
+    expect(tinyCopy('Offline · 3 waiting on this phone')).toBe('Offline · 3 waiting');
+    expect(tinyCopy('You’re in. 12 shots left on this roll.')).toBe('You’re in · 12 left');
+    expect(tinyCopy('Uploading 2 waiting shots…')).toBe('Uploading 2…');
+    for (const t of ['Saved. No one sees it till it develops.', 'Kept on this phone. Uploading soon.', 'Shot discarded, the exposure is back.', 'Click. That one’s on the roll.', 'Develops Jan 15, 8:30 PM · in 17 days']) {
+      expect(tinyCopy(t).length, t).toBeLessThanOrEqual(24);
+    }
+  });
+  it('lists the forms longest first, without repeats', () => {
+    expect(readoutForms('Wind the film to shoot')).toEqual(['Wind the film to shoot', 'Wind to shoot']);
+    expect(readoutForms('Copied!')).toEqual(['Copied!']);
+    expect(readoutForms('Offline · 2 waiting on this phone')).toEqual(['Offline · 2 waiting on this phone', 'Offline · 2 waiting on phone', 'Offline · 2 waiting']);
   });
 });
 

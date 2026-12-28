@@ -94,9 +94,15 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
    and the status line shows the frame number instead, so Done always stays in view. */
 .note-stage { container: note-stage / size; }
 .note-frame-no { display: none; }
-@container note-stage (max-height: 467px) {
-  .note-card { display: none; }
+/* Portrait note: the card shows while its slot keeps about 88 px beside the fields and Done;
+   below that its cell goes too, so the fields start right under the readout (no empty band).
+   In em: larger text needs more room for the fields, so the card goes sooner. */
+@container note-stage (max-height: 25.5em) {
+  .note-card-cell { display: none; }
   .note-frame-no { display: inline; }
+}
+@container note-stage (max-height: 22em) {
+  .note-peek { display: none; }
 }
 
 /* ---------- camera stage geometry ----------
@@ -151,6 +157,16 @@ main[aria-label='Camera'] :focus-visible { outline-color: rgb(255 248 239 / 0.8)
 .note-card-land { display: contents; }
 @container (max-width: 119px) {
   .note-card-land .note-card { display: none; }
+}
+
+/* End of the roll: the film strip goes when the stage is short (large text, landscape).
+   In em, so a larger text size needs a taller stage to keep it. */
+.end-stage { container-type: size; }
+@container (max-height: 25em) {
+  .end-strip { display: none; }
+}
+@container (max-height: 18em) {
+  .end-copy { display: none; }
 }
 
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }

@@ -23,11 +23,58 @@ const PATTERNS: [RegExp, string][] = [
   [/^You’re in\. (\d+) (shots?) left on this roll\.$/, 'You’re in. $1 $2 left.'],
   [/^(\d+) offline shots are on the roll now\.$/, '$1 offline shots on the roll.'],
   [/^(Develops .+) · in \d+ days$/, '$1'],
+  [/^Uploading (\d+) waiting (shots?)…$/, 'Uploading $1 $2…'],
 ];
 export function shortCopy(text: string): string {
   if (SHORT[text]) return SHORT[text];
   for (const [re, to] of PATTERNS) if (re.test(text)) return text.replace(re, to);
   return text;
+}
+
+/**
+ * The tiny form (large text, the narrowest readouts), used only when the short form still
+ * doesn't fit. It keeps the fact that matters, the number above all.
+ */
+const TINY: Record<string, string> = {
+  'Drag the wheel to wind the film': 'Drag the wheel ›',
+  'Wind the film to shoot': 'Wind to shoot',
+  'Offline · shots wait on this phone': 'Offline · kept here',
+  'Saved. No one sees it till it develops.': 'Saved. Hidden till then.',
+  'No signal. Kept on this phone for now.': 'No signal · kept here',
+  'Kept on this phone. Uploading soon.': 'Kept · uploading soon',
+  'Your offline shot is on the roll now.': 'Offline shot added.',
+  'Shot discarded, the exposure is back.': 'Discarded. Frame back.',
+  'A shot didn’t save. Check your signal.': 'Didn’t save. Signal?',
+  'Someone took the last frame first.': 'Last frame taken.',
+  'Phone storage full. Shot not kept.': 'Phone full. Not kept.',
+  'One more memory captured.': 'Memory captured.',
+  'Click. That one’s on the roll.': 'Click. On the roll.',
+  'Saved for later. No peeking!': 'Saved. No peeking!',
+  'No exposures left on this roll.': 'No exposures left',
+  'Developing any minute': 'Any minute now',
+  'Keep winding…': 'Keep winding…',
+};
+const TINY_PATTERNS: [RegExp, string][] = [
+  [/^Develops when full · (\d+) to go$/, '$1 to go · when full'],
+  [/^Develops ([^,·]+), [^·]+ · in (\d+) days$/, '$1 · $2 days'],
+  [/^Develops (.+) · in (\d+) days$/, '$1 · $2 days'],
+  [/^Develops (.+), or when full$/, '$1 or full'],
+  [/^Develops (.+)$/, '$1'],
+  [/^Offline · (\d+) waiting on this phone$/, 'Offline · $1 waiting'],
+  [/^You’re in\. (\d+) shots? left on this roll\.$/, 'You’re in · $1 left'],
+  [/^Uploading (\d+) waiting shots?…$/, 'Uploading $1…'],
+  [/^(\d+) offline shots are on the roll now\.$/, '$1 offline shots added.'],
+  [/^(\d+) left\. Make them count\.$/, '$1 left.'],
+];
+export function tinyCopy(text: string): string {
+  if (TINY[text]) return TINY[text];
+  for (const [re, to] of TINY_PATTERNS) if (re.test(text)) return text.replace(re, to);
+  return shortCopy(text);
+}
+
+/** The forms a readout line can take, longest first (duplicates dropped). */
+export function readoutForms(text: string): string[] {
+  return [...new Set([text, shortCopy(text), tinyCopy(text)])];
 }
 
 /** One hint for turning the camera back on, for the platform the person is on. */

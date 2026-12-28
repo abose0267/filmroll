@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertCircle, Clock3, WifiOff } from 'lucide-react';
-import { shortCopy } from '@/lib/cameraCopy';
+import { readoutForms } from '@/lib/cameraCopy';
 import { cx } from './ui';
 
 /** What the camera says when nothing has just happened. */
@@ -65,48 +65,45 @@ export function useAnnouncer() {
   return { announce, node };
 }
 
-let measurer: CanvasRenderingContext2D | null = null;
-/** Does the line fit? Measured in the readout's own font; the glyph, gap and padding take 38 px at 12 px text. */
-function fits(text: string, room: { w: number; f: number; font: string; ls: number }) {
-  measurer ??= document.createElement('canvas').getContext('2d');
-  let w = text.length * room.f * 0.62;
-  if (measurer) {
-    measurer.font = room.font;
-    w = measurer.measureText(text).width + text.length * room.ls;
-  }
-  return w + (38 * room.f) / 12 <= room.w;
-}
-
 /**
  * The camera's one status line, like the LCD on a camera body. It keeps its
  * height when empty (and draws nothing then) so the viewfinder never moves.
  * `pulse` flashes it once (shutter pressed before winding). When the long line
- * doesn't fit, the short form shows; past that it truncates, full text in `title`.
+ * doesn't fit, the short form shows, then a tiny one, then the text shrinks a little (to 75 %);
+ * only past that would it truncate. The full text is in `title` and `aria-label` whenever it's cut down.
  */
 export function Readout({ event, rest, pulse, className, style }: { event: ReadoutEvent | null; rest: ReadoutRest | null; pulse: number; className?: string; style?: React.CSSProperties }) {
   const reduce = useReducedMotion();
   const box = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState<{ w: number; f: number; font: string; ls: number } | null>(null);
+  // the box's width: a change (rotation, resize, the web font arriving) means measuring again
+  const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => {
-      const cs = getComputedStyle(el);
-      const f = parseFloat(cs.fontSize) || 12;
-      setRoom({ w: el.clientWidth, f, font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, ls: parseFloat(cs.letterSpacing) || 0 });
-    };
+    const measure = () => setWidth(el.clientWidth);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    // the web font arriving changes the widths
-    void document.fonts?.ready.then(measure);
+    void document.fonts?.ready.then(() => setWidth((w) => w + 0.001));
     return () => ro.disconnect();
   }, []);
   const error = event?.tone === 'error';
   const full = event ? event.text : rest?.text ?? null;
-  const shown = full && room && !fits(full, room) ? shortCopy(full) : full;
+  // Long form first, then the short and the tiny one, picked by measuring the rendered line
+  // (glyph, letter-spacing and text size all count). Past the tiny form the text shrinks a little.
+  const forms = full ? readoutForms(full) : [];
+  const [fit, setFit] = useState({ text: full, width, level: 0, scale: 1 });
+  const current = fit.text === full && fit.width === width ? fit : { text: full, width, level: 0, scale: 1 };
+  const shown = full ? forms[Math.min(current.level, forms.length - 1)] : null;
   // the clock keeps one key, so a tick changes the words without replaying the slide
   const line = full ? { key: event ? `e${event.id}` : rest!.kind === 'clock' ? 'rclock' : `r${rest!.text}`, text: shown! } : null;
+  useLayoutEffect(() => {
+    if (!line) return;
+    const el = box.current?.querySelector<HTMLElement>(`[data-line="${CSS.escape(line.key)}"]`);
+    if (!el || el.scrollWidth <= el.clientWidth + 0.5) return;
+    if (current.level < forms.length - 1) setFit({ ...current, level: current.level + 1 });
+    else if (current.scale > 0.75) setFit({ ...current, scale: Math.max(0.75, Math.floor(current.scale * (el.clientWidth / el.scrollWidth) * 100 - 1) / 100) });
+  });
   const glyph = error ? (
     <AlertCircle className="size-3.5 shrink-0" aria-hidden />
   ) : event ? (
@@ -127,7 +124,7 @@ export function Readout({ event, rest, pulse, className, style }: { event: Reado
       role={error ? 'alert' : 'status'}
       aria-live={error ? 'assertive' : 'off'}
       aria-atomic="true"
-      title={full && shown !== full ? full : undefined}
+      title={full && (shown !== full || current.scale < 1) ? full : undefined}
       aria-label={full && shown !== full ? full : undefined}
       data-readout
       className={cx(
@@ -150,7 +147,7 @@ export function Readout({ event, rest, pulse, className, style }: { event: Reado
             exit={{ opacity: 0, transition: { duration: 0 } }}
           >
             {glyph}
-            <span className="truncate">{line.text}</span>
+            <span className="truncate" data-line={line.key} style={current.scale < 1 ? { fontSize: `${current.scale}em` } : undefined}>{line.text}</span>
             {event?.detail && <span className="sr-only">{event.detail}</span>}
           </motion.span>
         )}

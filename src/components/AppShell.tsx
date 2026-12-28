@@ -75,7 +75,7 @@ function CameraTab({ shutter, onHome, dark }: { shutter: NavShutter | null; onHo
     const save = shutter.kind === 'save';
     const face: ShutterFaceKind = save ? (shutter.ready ? 'saveArmed' : shutter.arming ? 'arming' : 'saveInert') : shutter.ready ? 'cocked' : 'hollow';
     return (
-      <div className="-mt-7 flex flex-1 justify-center">
+      <div className="-mt-[28px] flex flex-1 justify-center">
         <button
           type="button"
           onClick={shutter.fire}
@@ -90,7 +90,7 @@ function CameraTab({ shutter, onHome, dark }: { shutter: NavShutter | null; onHo
     );
   }
   return (
-    <NavLink to="/" end aria-label="Camera" className="-mt-7 flex flex-1 justify-center">
+    <NavLink to="/" end aria-label="Camera" className="-mt-[28px] flex flex-1 justify-center">
       <span className={cx('grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 transition active:scale-90', dark ? 'ring-body' : 'ring-paper')}>
         <span className="grid size-[54px] place-items-center rounded-full bg-coral ring-2 ring-cream/80">
           <span className="size-5 rounded-full bg-cream/90" />

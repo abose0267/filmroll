@@ -276,7 +276,7 @@ function Counter({ remaining, saving, pending, style, sideways }: { remaining: n
 const CORNER = 'absolute top-1.5 grid size-11 place-items-center';
 const DISC = 'grid size-9 place-items-center rounded-full';
 const DISC_OFF = 'bg-black/55 text-cream ring-1 ring-inset ring-white/10';
-const SLOT = 'flex h-14 w-full shrink-0 items-center justify-center gap-2 rounded-full text-[17px] font-semibold';
+const SLOT = 'flex h-[56px] w-full shrink-0 items-center justify-center gap-2 rounded-full text-[17px] font-semibold';
 const SLOT_PRIMARY = cx(SLOT, 'bg-coral text-ink active:bg-coral-deep');
 const SLOT_QUIET = cx(SLOT, 'bg-white/10 text-cream ring-1 ring-inset ring-white/15 active:bg-white/20');
 /** Camera inputs: one visible border at rest (3:1 on the body) and one, brighter, on focus. */
@@ -1033,7 +1033,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   );
 
   // Switch camera: drawn only when there's a second camera (its slot keeps its width so the row stays balanced).
-  const switchBtn = (cls: string, size = 'size-14') => (
+  const switchBtn = (cls: string, size = 'size-[56px]') => (
     <IconButton
       label="Switch camera"
       disabled={!live}
@@ -1049,7 +1049,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         <WindWheel wound={wound} onWound={onWound} onEngage={enableTilt} sound={sound} nudge={nudge} vertical={vertical} compact={small} turn={sideways !== 'portrait' ? turn : undefined} coach={coach} />
       </div>
     ) : (
-      <span className={cx(vertical ? 'h-24 w-14' : small ? 'h-12 w-24' : 'h-14 w-24', 'shrink-0', cls)} aria-hidden />
+      <span className={cx(vertical ? 'h-[96px] w-[56px]' : small ? 'h-[48px] w-[96px]' : 'h-[56px] w-[96px]', 'shrink-0', cls)} aria-hidden />
     );
   // The side shutter (full-screen camera and landscape): the shutter on the camera stage, the ✓ on the note stage.
   const sideShutter = (px: number) => {
@@ -1084,7 +1084,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
           {noteStatus}
         </p>
         {!committed && !gone && undoLeft > 0 && (
-          <button onClick={undo} aria-label={`Undo, ${Math.ceil(undoLeft)} seconds left`} className="relative flex h-11 shrink-0 items-center gap-1.5 overflow-hidden rounded-full bg-white/10 px-4 text-sm font-semibold active:bg-white/20">
+          <button onClick={undo} aria-label={`Undo, ${Math.ceil(undoLeft)} seconds left`} className="relative flex h-[44px] shrink-0 items-center gap-1.5 overflow-hidden rounded-full bg-white/10 px-4 text-sm font-semibold active:bg-white/20">
             <span className="absolute inset-y-0 left-0 bg-white/15" style={{ width: `${(undoLeft / UNDO_SECONDS) * 100}%` }} />
             <RotateCcw className="relative size-4" aria-hidden /> <span className="relative">Undo {Math.ceil(undoLeft)}</span>
           </button>
@@ -1113,14 +1113,14 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
           onChange={(e) => setLocation(e.target.value.slice(0, LIMITS.location))}
           onKeyDown={(e) => e.key === 'Enter' && !gone && done()}
           enterKeyHint="done"
-          placeholder="Location (optional)"
+          placeholder="Location"
           aria-label="Location"
           className={cx(FIELD, '!h-11 min-w-0 !py-2')}
         />
         {profile?.city && !location && <button className="h-11 max-w-[40%] shrink-0 truncate rounded-full bg-white/10 px-3.5 text-sm font-semibold active:bg-white/20" onClick={() => setLocation(profile.city)}>{profile.city}</button>}
       </div>
       {!land && (
-        <p className="shrink-0 truncate text-center text-xs text-cream/60">
+        <p className="note-peek line-clamp-2 shrink-0 text-center text-xs text-cream/60">
           {group.settings.e2ee ? '🔒 Encrypted. No peeking until the roll develops.' : 'No peeking until the whole roll develops.'}
         </p>
       )}
@@ -1150,25 +1150,29 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       <span className="px-2 font-mono text-[12px] uppercase tracking-[0.2em] text-amber">undeveloped</span>
     </motion.div>
   );
+  // the end of the roll; the film strip gives way when there isn't room (large text, landscape)
   const lastBlock = (
-    <div className="flex size-full flex-col items-center justify-center gap-5 px-6 text-center">
-      <div className="w-full max-w-sm overflow-hidden">
-        <motion.div initial={reduce ? false : { x: '40%' }} animate={{ x: '-20%' }} transition={{ duration: reduce ? 0 : 1.2, ease: [0.3, 0.7, 0.2, 1] }}>
-          <FilmStrip className="w-[160%]">
-            <div className="grid grid-cols-6 gap-1.5 py-1">
-              {Array.from({ length: 6 }, (_, i) => {
-                const n = roll.capacity - 4 + i;
-                return <div key={i} className="grid aspect-[4/5] place-items-center rounded-[3px] bg-gradient-to-br from-[#4a2a1a] to-[#1d120c] font-mono text-[10px] text-amber/70">{n > 0 && n <= roll.capacity ? n : ''}</div>;
-              })}
-            </div>
-          </FilmStrip>
-        </motion.div>
+    <div className="end-stage size-full overflow-y-auto">
+      <div className={cx('flex min-h-full flex-col items-center justify-center gap-5 px-6 py-4 text-center', navShutter && 'pb-[40px]')}>
+        <div className="end-strip w-full max-w-sm overflow-hidden">
+          <motion.div initial={reduce ? false : { x: '40%' }} animate={{ x: '-20%' }} transition={{ duration: reduce ? 0 : 1.2, ease: [0.3, 0.7, 0.2, 1] }}>
+            <FilmStrip className="w-[160%]">
+              <div className="grid grid-cols-6 gap-1.5 py-1">
+                {Array.from({ length: 6 }, (_, i) => {
+                  const n = roll.capacity - 4 + i;
+                  return <div key={i} aria-hidden className="grid aspect-[4/5] place-items-center rounded-[3px] bg-gradient-to-br from-[#4a2a1a] to-[#1d120c] font-mono text-[10px] text-amber/70">{n > 0 && n <= roll.capacity ? n : ''}</div>;
+                })}
+              </div>
+            </FilmStrip>
+          </motion.div>
+        </div>
+        <div className="space-y-2">
+          <h2 className="font-display text-3xl">That’s the whole roll!</h2>
+          <p className="end-copy text-cream/70">That was the last shot — your film is off to be developed.</p>
+        </div>
+        {/* quiet, not coral: it neither fires nor saves. A long group name wraps rather than cuts off. */}
+        <button className={cx(SLOT_QUIET, 'h-auto min-h-[56px] max-w-sm px-6 py-3 leading-tight')} onClick={leave}>Back to {group.name}</button>
       </div>
-      <div className="space-y-2">
-        <h2 className="font-display text-3xl">That’s the whole roll!</h2>
-        <p className="text-cream/70">That was the last shot — your film is off to be developed.</p>
-      </div>
-      <Button size="lg" onClick={leave}>Back to {group.name}</Button>
     </div>
   );
   const noteLabel = `Shot ${frame}, add a note`;
@@ -1229,7 +1233,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                   </motion.section>
                 )}
                 {stage === 'last' && (
-                  <motion.section key="last" className="absolute inset-0 z-10 bg-body" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }}>
+                  // under the title row and readout, which stay in view (counter 00)
+                  <motion.section key="last" className="absolute inset-x-0 z-10 bg-body" style={{ top: 'var(--vf-top)', height: 'var(--vf-h)' }} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: fade }}>
                     {lastBlock}
                   </motion.section>
                 )}
@@ -1270,14 +1275,14 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                       className={cx(
                         'absolute inset-x-0 bottom-0',
                         navShutter
-                          ? cx('flex items-start justify-between px-5', compact ? 'pt-7' : 'pt-5', leftHand && 'flex-row-reverse')
-                          : cx('grid grid-cols-[1fr_auto_1fr] items-center pb-safe pt-4', compact ? 'px-3' : 'px-5'),
+                          ? cx('flex items-start justify-between px-[20px]', compact ? 'pt-[28px]' : 'pt-[20px]', leftHand && 'flex-row-reverse')
+                          : cx('grid grid-cols-[1fr_auto_1fr] items-center pb-safe pt-[16px]', compact ? 'px-[12px]' : 'px-[20px]'),
                       )}
                       style={{ height: 'var(--ctl)' }}
                     >
                       {navShutter ? (
                         <>
-                          {switchBtn('', compact ? 'size-12' : 'size-14')}
+                          {switchBtn('', compact ? 'size-[48px]' : 'size-[56px]')}
                           {wheel(false, compact)}
                         </>
                       ) : (
@@ -1305,11 +1310,11 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                     onAnimationComplete={(def: { opacity?: number }) => def.opacity === 1 && setNoteShown(true)}
                   >
                     {/* the undeveloped frame: no preview, just like film. It shrinks to fit, and goes when there's no room. */}
-                    <div className="flex min-h-0 flex-1 items-center justify-center pb-4 [container-type:size]">
+                    <div className="note-card-cell flex min-h-0 flex-1 items-center justify-center pb-4 [container-type:size]">
                       {card(frameShape === 'landscape' ? { width: 'min(100cqw - 40px, 133cqh, 360px)' } : { height: 'min(100cqh, 280px)' })}
                     </div>
                     {/* Done stays pinned last, so it can never end up under the tab bar; the fields scroll if space runs out */}
-                    <div className={cx('mx-auto flex min-h-0 w-full max-w-md flex-col px-5', embedded ? 'pb-9' : 'pb-safe')}>
+                    <div className={cx('mx-auto flex min-h-0 w-full max-w-md flex-col px-5', embedded ? 'pb-[36px]' : 'pb-safe')}>
                       <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">{noteFields(false)}</div>
                       <div className="mt-3 shrink-0">{doneSlot(!!navShutter)}</div>
                     </div>
@@ -1349,7 +1354,7 @@ function LandControls({ ctl }: { ctl: LandCtl }) {
     <div className="relative size-full">
       {ctl.stage === 'camera' && (
         <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: `calc(50% + ${half + gap}px)` }}>
-          {ctl.sw('', ctl.tiny ? 'size-12' : 'size-14')}
+          {ctl.sw('', ctl.tiny ? 'size-[48px]' : 'size-[56px]')}
         </div>
       )}
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">{ctl.shutter(ctl.tiny ? 72 : 84)}</div>
