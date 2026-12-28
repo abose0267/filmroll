@@ -453,10 +453,11 @@ export class Shot {
       return;
     }
     this.journaled = false;
-    await this.dropRawFrame();
-    this.release_lock();
     this.processed = null;
     this.set({ state: 'queued', error: null, kept: true });
+    // the raw frame goes once its own write is done (the waiting entry keeps the shot meanwhile)
+    await this.dropRawFrame();
+    this.release_lock();
     // ask the browser not to clear the queue when space runs low (once)
     if (!persistAsked) {
       persistAsked = true;

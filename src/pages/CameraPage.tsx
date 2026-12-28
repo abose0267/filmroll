@@ -719,7 +719,9 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       // one press, one shot: a second tap while this one is being captured does nothing
       if (firing.current) return;
       firing.current = true;
-      void shoot().finally(() => (firing.current = false));
+      // it stays set until the camera stage is back (after Done or Undo): a tap that lands before the
+      // note stage has rendered must not start a second shot
+      void shoot().then((took) => !took && (firing.current = false), () => (firing.current = false));
     } else if (camState === 'starting') {
       // the camera is warming up (after a note, or opening): the shot fires once it's live
       queuedPress.current = Date.now();
@@ -736,6 +738,9 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     if (camState === 'live' && at && Date.now() - at < PRESS_HOLD_MS) pressLater.current();
   }, [camState]);
   const firing = useRef(false);
+  useEffect(() => {
+    if (stage === 'camera') firing.current = false;
+  }, [stage]);
 
   /** A drag stopped short of a full wind: say so until the wind is done (the slider's value says the %). */
   function windShort() {
@@ -753,9 +758,10 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setDeadCoach(false);
   }
 
-  async function shoot() {
+  /** Resolves true once the shot has begun (the note stage is on its way). */
+  async function shoot(): Promise<boolean> {
     const v = video.current;
-    if (!v || !v.videoWidth) return;
+    if (!v || !v.videoWidth) return false;
     const track = stream.current?.getVideoTracks()[0];
     if (sound) playShutter();
     vibrate(15);
@@ -785,7 +791,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     if (!c) {
       pressing.current.delete(p);
       void p.lock.then((u) => u());
-      return void setHeld(null);
+      setHeld(null);
+      return false;
     }
     if (flash && torchSupported && track) await track.applyConstraints({ advanced: [{ torch: false } as MediaTrackConstraintSet] }).catch(() => undefined);
     setScreenFlash(false);
@@ -800,6 +807,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       return p.raw;
     });
     begin(bitmap, p.at, { requestId, lock: p.lock, raw: written, seed: p.seed }, pre);
+    return true;
   }
 
   /** The page is going away between the press and the frame's write: capture and keep it now, synchronously. */

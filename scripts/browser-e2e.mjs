@@ -691,6 +691,73 @@ try {
   pages.splice(pages.findIndex(([n]) => n === 'Denied'), 1);
 
 
+  console.log('Round 3: a shot survives the page going away right after the shutter (QA2-01)');
+  // reload 150 ms after the shutter press, at full speed and on a phone-speed CPU (4× slower)
+  const liveCam = (p) => p.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.classList.contains('opacity-0'); }, null, { timeout: 20000 });
+  const reservedOf = async (g) => dana.page.evaluate(async ([fs, g]) => {
+    const H = { Authorization: 'Bearer owner' };
+    const grp = await fetch(`${fs}/groups/${g}`, { headers: H }).then((x) => x.json());
+    const roll = await fetch(`${fs}/groups/${g}/rolls/${grp.fields.activeRollId.stringValue}`, { headers: H }).then((x) => x.json());
+    return +roll.fields.exposuresReserved.integerValue;
+  }, [FS, g]);
+  for (const cpu of [1, 4]) {
+    await dana.page.setViewportSize({ width: 390, height: 664 });
+    await dana.page.goto(`${BASE}/?g=${gid3}`);
+    await liveCam(dana.page);
+    const cdp = await dana.ctx.newCDPSession(dana.page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+    await dana.page.waitForTimeout(800);
+    const before = (await rollOf(gid3)).used;
+    const heldBefore = await reservedOf(gid3);
+    await wind(dana.page);
+    await dana.page.getByRole('button', { name: /^Take photo/ }).first().click();
+    await dana.page.waitForTimeout(150);
+    await dana.page.reload();
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => undefined);
+    // its own reservation is settled by the upload (one left from an earlier test may still be held)
+    const kept = await until(async () => (await rollOf(gid3)).used === before + 1 && (await reservedOf(gid3)) === heldBefore, 30000);
+    log(!!kept, `reload 150 ms after the shutter${cpu > 1 ? ` (CPU ${cpu}× slower)` : ''}: the shot reaches the roll and its reservation is settled${kept ? '' : ` (used ${before} → ${(await rollOf(gid3)).used}, reserved ${await reservedOf(gid3)})`}`);
+  }
+  await liveCam(dana.page);
+  log(await dana.page.evaluate(() => new Promise((r) => { const o = indexedDB.open('filmroll-raw'); o.onsuccess = () => { const g = o.result.transaction('raw').objectStore('raw').count(); g.onsuccess = () => { o.result.close(); r(g.result === 0); }; }; o.onerror = () => r(false); })), 'the shutter’s own journal is empty once the shots are on the roll');
+
+  console.log('Round 3: an invite link opened by someone with no account (US-12)');
+  const newbie = await newUser('Newbie');
+  await newbie.page.goto(`${BASE}/join/${code3}`);
+  await newbie.page.waitForURL(/\/signin/);
+  await newbie.page.getByRole('heading', { name: 'You’re invited' }).waitFor();
+  log((await newbie.page.getByText('Welcome back').count()) === 0 && (await newbie.page.getByLabel('Your name').isVisible()), 'a signed-out invite opens on making an account: "You’re invited", no "Welcome back"');
+  await shot(newbie.page, '28-invite-signed-out');
+  await newbie.page.getByLabel('Your name').fill('Newbie');
+  await newbie.page.getByLabel('Email').fill(`newbie-${Date.now()}@example.com`);
+  await newbie.page.getByLabel('Password').fill('password123');
+  await newbie.page.getByRole('button', { name: 'Create account' }).click();
+  await newbie.page.waitForURL(/\/welcome/);
+  for (const b of ['Next', 'Next', 'Set up my profile']) await newbie.page.getByRole('button', { name: b }).click();
+  await newbie.page.getByLabel('City').fill('Boston');
+  await newbie.page.getByRole('button', { name: 'Start using FilmRoll' }).click();
+  await newbie.page.getByRole('button', { name: /Join Lake Weekend/ }).click();
+  await newbie.page.waitForURL(new RegExp(`\\?g=${gid3}`), { timeout: 15000 });
+  await liveCam(newbie.page);
+  let greetFirst = 0, greetLast = 0, dialogs = 0;
+  for (const t0 = Date.now(); Date.now() - t0 < 6000; ) {
+    const s = await newbie.page.evaluate(() => ({ ro: document.querySelector('[data-readout]')?.textContent ?? '', dlg: !!document.querySelector('[role=dialog]') }));
+    if (s.dlg) dialogs++;
+    if (/You’re in/.test(s.ro)) { greetFirst ||= Date.now(); greetLast = Date.now(); }
+    await newbie.page.waitForTimeout(100);
+  }
+  log(dialogs === 0 && greetLast - greetFirst >= 3000, `after joining: the camera, no tutorial over it, and "You’re in…" for ${greetLast - greetFirst} ms`);
+  await shot(newbie.page, '29-invitee-camera');
+  await newbie.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Groups' }).click();
+  await newbie.page.waitForURL(/\/groups/);
+  await newbie.page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Camera' }).click();
+  const tutorial = newbie.page.getByRole('dialog', { name: 'How FilmRoll works' });
+  await tutorial.waitFor({ timeout: 8000 });
+  log(true, 'the tutorial waits for the next Home visit');
+  await tutorial.getByRole('button', { name: 'Skip' }).click();
+  await tutorial.waitFor({ state: 'detached' });
+
+
 } catch (e) {
   failures++;
   console.error(e);
