@@ -4,8 +4,13 @@ import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, ChevronsLeftRi
 import { playAdvance, playTick, vibrate } from '@/lib/sound';
 import { cx } from './ui';
 
-/** Drag distance (px) for one full wind: one stroke across the wheel, the way the coach shows it. */
-export const WIND_DISTANCE = 96;
+/**
+ * Drag distance (px) for one full wind: three quarters of the wheel's 96 px, one comfortable thumb
+ * stroke that starts on the wheel. The coach's thumb travels exactly this far, so copying it winds.
+ * The short vertical wheel (80 px, small landscape) scales it the same way.
+ */
+export const WIND_DISTANCE = 72;
+const windDistance = (vertical?: boolean, compact?: boolean) => (vertical && compact ? 60 : WIND_DISTANCE);
 const NOTCHES = 10;
 
 const GLOW = 'shadow-[0_0_0_2px_rgba(226,165,72,0.75),0_0_18px_2px_rgba(226,165,72,0.35)]';
@@ -25,7 +30,8 @@ const CHIP = 'pointer-events-none absolute flex h-[20px] items-center rounded-fu
  */
 export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, vertical, compact, turn, coach, calm }: { wound: boolean; onWound: () => void; onEngage?: () => void; onShort?: () => void; sound: boolean; nudge: number; vertical?: boolean; compact?: boolean; turn?: CSSProperties; coach?: boolean; calm?: boolean }) {
   const reduce = useReducedMotion();
-  const [travel, setTravel] = useState(wound ? WIND_DISTANCE : 0);
+  const WIND = windDistance(vertical, compact);
+  const [travel, setTravel] = useState(wound ? WIND : 0);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [flare, setFlare] = useState(false);
@@ -63,16 +69,16 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
   function advance(px: number) {
     if (done.current) return;
     setTravel((t) => {
-      // (a hair short counts as full: ten notches of 9.6 px add up to 95.999…)
+      // (a hair short counts as full: ten notches of 7.2 px add up to 71.999…)
       const sum = t + Math.abs(px);
-      const next = sum >= WIND_DISTANCE - 0.5 ? WIND_DISTANCE : sum;
-      const notch = Math.floor((next / WIND_DISTANCE) * NOTCHES);
+      const next = sum >= WIND - 0.5 ? WIND : sum;
+      const notch = Math.floor((next / WIND) * NOTCHES);
       if (notch > lastNotch.current) {
         lastNotch.current = notch;
         vibrate(6);
         if (sound) playTick();
       }
-      if (next >= WIND_DISTANCE && !done.current) {
+      if (next >= WIND && !done.current) {
         done.current = true;
         vibrate([12, 30, 18]);
         if (sound) playAdvance();
@@ -83,9 +89,9 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
   }
 
   /** Wind it all the way in one go (keyboard, switch access, screen readers). */
-  const windFully = () => advance(WIND_DISTANCE);
+  const windFully = () => advance(WIND);
 
-  const progress = travel / WIND_DISTANCE;
+  const progress = travel / WIND;
   // ridges slide as the wheel turns
   const offset = travel * 1.6;
 
@@ -129,7 +135,7 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
       onPointerUp={() => {
         pressEnd.current = Date.now();
         // a plain tap turns it one notch (for anyone who can't drag)
-        if (drag.current && !drag.current.moved) advance(WIND_DISTANCE / NOTCHES);
+        if (drag.current && !drag.current.moved) advance(WIND / NOTCHES);
         // a drag that stopped short: the camera says to keep going
         else if (drag.current?.moved && !done.current && travelRef.current > 0) onShort?.();
         drag.current = null;
@@ -157,7 +163,7 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
           windFully();
         } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
           e.preventDefault();
-          advance(WIND_DISTANCE / NOTCHES);
+          advance(WIND / NOTCHES);
         }
       }}
     >
@@ -193,8 +199,8 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
         <div className={cx('bg-amber', vertical ? 'w-full' : 'h-full')} style={vertical ? { height: `${progress * 100}%` } : { width: `${progress * 100}%` }} />
       </div>
       {/* the chip: hollow WIND → solid READY (the slider's value text says the same to screen readers) */}
-      {/* the ghost thumb crosses the wheel's whole inner length, 8 px from each end: that one stroke winds it */}
-      {coach && !wound && !hideCoach && <Coach vertical={!!vertical} travel={vertical && compact ? 42 : 58} />}
+      {/* the ghost thumb starts on the wheel and travels the wind distance itself: copying it winds the film */}
+      {coach && !wound && !hideCoach && <Coach vertical={!!vertical} travel={WIND} />}
       <span className={cx('pointer-events-none absolute left-1/2 -translate-x-1/2', vertical ? 'top-full mt-1.5' : '-top-[26px]')}>
         <AnimatePresence initial={false}>
           <motion.span
@@ -239,8 +245,9 @@ export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, ver
 function Coach({ vertical, travel }: { vertical: boolean; travel: number }) {
   const reduce = useReducedMotion();
   return (
-    // the disc starts 8 px in from the wheel's edge; its trail is clipped to the wheel
-    <span aria-hidden data-coach className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-xl">
+    // the disc starts 8 px in from the wheel's edge; its trail is clipped to the wheel's start, and sideways the
+    // disc may run just past the far end (the full stroke), where nothing else sits
+    <span aria-hidden data-coach className={cx('pointer-events-none absolute z-10 overflow-hidden rounded-xl', vertical ? 'inset-0' : 'inset-y-0 left-0 -right-4')}>
       <span
         className={cx('absolute flex items-center', vertical ? 'left-1/2 top-[-22px] -ml-[15px] flex-col' : 'left-[-22px] top-1/2 -mt-[15px] flex-row', !reduce && (vertical ? 'coach-y' : 'coach-x'))}
         style={{ '--coach': `${travel}px`, transform: reduce ? (vertical ? `translateY(${Math.round(travel / 3)}px)` : `translateX(${Math.round(travel / 3)}px)`) : undefined } as CSSProperties}
