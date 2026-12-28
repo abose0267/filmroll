@@ -60,7 +60,7 @@ function NoticeButton({ action, small, main }: { action: NoticeAction; small?: b
       onClick={action.onClick}
       aria-label={name}
       className={cx(
-        'min-h-11 w-full rounded-full px-4 py-2.5 text-sm font-semibold leading-tight',
+        'min-h-11 w-full rounded-full px-3 py-2.5 text-sm font-semibold leading-tight',
         main ? 'bg-cream text-ink active:bg-paper-2' : 'bg-white/10 text-cream ring-1 ring-inset ring-cream/40 active:bg-white/20',
       )}
     >
