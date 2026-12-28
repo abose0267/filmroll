@@ -10,7 +10,7 @@ import { api, errorCode, errorMessage } from './api';
 import { processPhoto, type ProcessedPhoto } from './image';
 import { randomRequestId } from './format';
 import { PAGE_ID, enqueue, getQueued, isNetworkError, isQuotaError, isRetryable, removeQueued, updateQueued, type QueuedShot } from './queue';
-import { dropRaw, holdShotLock } from './rawShot';
+import { clearUndone, dropRaw, holdShotLock, markUndone } from './rawShot';
 import { sealBlob, sealNote, senderKey } from './e2ee';
 import { SEALED_CONTENT_TYPE } from '@shared/sealed';
 import { MAX_PENDING_PER_USER } from '@shared/constants';
@@ -181,7 +181,9 @@ export class Shot {
       // undone meanwhile: give back the exposure the reservation in flight is about to hold
       if (this.isCancelled() && reserving) {
         this.reservation = await reserving.catch(() => null);
+        if (this.reservation) markUndone(this.journalId, { groupId: this.o.groupId, rollId: this.o.rollId, reservationId: this.reservation.reservationId });
         await this.release();
+        clearUndone(this.journalId);
       }
       return;
     }
@@ -194,7 +196,11 @@ export class Shot {
     this.reservation = await reserving;
     this.key = keying ? await keying : null;
     const t2 = performance.now();
-    if (this.isCancelled()) return this.release();
+    if (this.isCancelled()) {
+      markUndone(this.journalId, { groupId: this.o.groupId, rollId: this.o.rollId, reservationId: this.reservation.reservationId });
+      await this.release();
+      return clearUndone(this.journalId);
+    }
     if (this.isStopped()) return;
     const prefix = this.reservation.uploadPrefix;
     const ph = this.processed;
@@ -323,11 +329,16 @@ export class Shot {
   async cancel() {
     if (this.snap.state === 'saved' || this.snap.state === 'committing') return false;
     const wasQueued = this.snap.state === 'queued';
+    // undone for good from this moment, even if the page goes before the deletes below land
+    markUndone(this.journalId, { groupId: this.o.groupId, rollId: this.o.rollId, reservationId: this.reservation?.reservationId });
     this.set({ state: 'cancelled' });
     this.tasks.forEach((t) => t.cancel());
     if (wasQueued) this.journaled = true; // its waiting entry goes too
     await this.forget();
+    const pending = !this.reservation && this.pipeline != null && !this.o.offline;
     await this.release();
+    // a reservation still in flight is given back by run(), which clears the mark then
+    if (!pending) clearUndone(this.journalId);
     return true;
   }
 

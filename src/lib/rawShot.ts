@@ -115,6 +115,47 @@ async function ifOrphaned(id: string, fn: () => Promise<void>) {
   });
 }
 
+/**
+ * Undo is final at once, also for a page that goes away a moment later: the mark is synchronous
+ * (localStorage), so a frame or journal entry whose delete didn't land is never uploaded, and the
+ * exposure reserved for it is given back on the next launch.
+ */
+const UNDONE = 'filmroll:undone:';
+export interface Undone { groupId: string; rollId: string; reservationId?: string; at: number }
+export function markUndone(id: string, u: Omit<Undone, 'at'>) {
+  try {
+    localStorage.setItem(UNDONE + id, JSON.stringify({ ...u, at: Date.now() }));
+  } catch {
+    /* private mode: the deletes still run */
+  }
+}
+export function clearUndone(id: string) {
+  try {
+    localStorage.removeItem(UNDONE + id);
+  } catch {
+    /* ignore */
+  }
+}
+export function isUndone(id: string): boolean {
+  try {
+    return localStorage.getItem(UNDONE + id) != null;
+  } catch {
+    return false;
+  }
+}
+export function undoneShots(): [string, Undone][] {
+  const out: [string, Undone][] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(UNDONE)) out.push([k.slice(UNDONE.length), JSON.parse(localStorage.getItem(k) ?? '{}') as Undone]);
+    }
+  } catch {
+    /* ignore */
+  }
+  return out;
+}
+
 let recovering: Promise<number> | null = null;
 /**
  * Develop the frames whose page died before their shot reached the queue, and queue them.
@@ -129,8 +170,8 @@ export function recoverRaw(uid: string): Promise<number> {
       const { decode, processPhoto } = await import('./image');
       for (const r of mine) {
         await ifOrphaned(r.id, async () => {
-          // the processed shot made it to the queue (or was saved) before the page went
-          if (await getQueued(r.id)) return dropRaw(r.id);
+          // undone (the delete didn't land), or the processed shot made it to the queue before the page went
+          if (isUndone(r.id) || (await getQueued(r.id))) return dropRaw(r.id);
           try {
             const bitmap = r.frame instanceof Blob ? await decode(r.frame) : await createImageBitmap(r.frame);
             const photo = await processPhoto(bitmap, { preset: r.preset, seed: r.seed, dateStamp: r.dateStamp, capturedAt: r.capturedAt });

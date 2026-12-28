@@ -8,7 +8,8 @@ import { useToast } from '@/components/ui';
 import { Shot } from './shot';
 import { QUEUE_EVENT, listQueued, orphaned, removeQueued, updateQueued } from './queue';
 import { listenForeground } from './push';
-import { recoverRaw } from './rawShot';
+import { clearUndone, dropRaw, isUndone, recoverRaw, undoneShots } from './rawShot';
+import { api } from './api';
 
 let running = false;
 
@@ -18,6 +19,25 @@ async function groupEncrypts(gid: string): Promise<boolean> {
   return !!(g?.data() as GroupDoc | undefined)?.settings?.e2ee;
 }
 
+/**
+ * Shots undone just before their page went: drop whatever of them is still on the phone, and give
+ * back the exposure their reservation holds (needs a signal; the mark stays until then).
+ */
+export async function settleUndone(): Promise<void> {
+  for (const [id, u] of undoneShots()) {
+    await dropRaw(id);
+    await removeQueued(id).catch(() => undefined);
+    if (!navigator.onLine) continue;
+    // Undone before its reservation came back: asking again with the same request id hands back that
+    // same reservation (or, if the first ask never arrived, a new one), and both are given back.
+    const reservationId = u.reservationId ?? (await api.reserveExposure({ groupId: u.groupId, rollId: u.rollId, requestId: id }).then((r) => r.reservationId, () => null));
+    const ok = reservationId ? await api.releaseExposure({ groupId: u.groupId, rollId: u.rollId, reservationId }).then(() => true, () => false) : true;
+    // the reservation runs out by itself after a while anyway: don't keep trying for ever
+    if (!ok && Date.now() - u.at < 60 * 60_000) continue;
+    clearUndone(id);
+  }
+}
+
 export async function syncQueue(uid: string): Promise<{ saved: number; lost: number; left: number }> {
   const out = { saved: 0, lost: 0, left: 0 };
   if (running || !navigator.onLine) return out;
@@ -25,6 +45,11 @@ export async function syncQueue(uid: string): Promise<{ saved: number; lost: num
   try {
     // journal entries of shots still live in an open tab (this one or another) aren't ours to send
     for (const q of await orphaned(await listQueued(uid))) {
+      // undone just before its page went (the delete didn't land): it never uploads
+      if (isUndone(q.id)) {
+        await removeQueued(q.id);
+        continue;
+      }
       const s = new Shot({
         uid, groupId: q.groupId, rollId: q.rollId, preset: q.preset, dateStamp: false, capturedAt: q.capturedAt,
         processed: q.photo, requestId: q.requestId, queued: true, encrypt: q.encrypt ?? (await groupEncrypts(q.groupId)), onChange: () => undefined,
@@ -64,7 +89,7 @@ export function QueueSync() {
     let tries = 0;
     // a frame whose page died right after the shutter is developed and queued first (offline too)
     const run = (): Promise<void> =>
-      recoverRaw(user.uid).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, lost, left }) => {
+      settleUndone().catch(() => undefined).then(() => recoverRaw(user.uid)).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, lost, left }) => {
         // still waiting with a signal (the server was busy): try again soon, not on the next tick
         clearTimeout(again);
         tries = left ? tries + 1 : 0;
