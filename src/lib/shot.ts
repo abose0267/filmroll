@@ -31,6 +31,8 @@ export interface ShotSnapshot {
   network: boolean;
   /** The phone had no room to keep the shot: it's gone, and its exposure is given back. */
   storageFull: boolean;
+  /** The processed shot is in the phone's storage (its journal entry, or the queue). */
+  kept: boolean;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -90,7 +92,7 @@ interface Options {
 
 export class Shot {
   private o: Options;
-  private snap: ShotSnapshot = { state: 'working', progress: 0, error: null, lost: false, photoId: null, remaining: null, rollStatus: null, network: false, storageFull: false };
+  private snap: ShotSnapshot = { state: 'working', progress: 0, error: null, lost: false, photoId: null, remaining: null, rollStatus: null, network: false, storageFull: false, kept: false };
   private requestId = randomRequestId();
   /** The shot's key in the on-device queue (its journal entry, then its waiting entry). Never changes. */
   private journalId: string;
@@ -247,6 +249,7 @@ export class Shot {
       if (this.isStopped()) return this.release_lock();
       await updateQueued({ ...this.record(), owner: PAGE_ID });
       this.journaled = true;
+      if (!this.isStopped()) this.set({ kept: true });
       // undone (or saved) while the write was in flight
       if (this.isCancelled() || this.snap.state === 'saved') await this.forget();
       else await this.dropRawFrame(); // the processed shot keeps it from here on
@@ -443,7 +446,7 @@ export class Shot {
       await enqueue(this.record());
     } catch (e) {
       if (!isQuotaError(e)) throw e;
-      this.set({ state: 'failed', error: 'Phone storage full. Shot not kept.', lost: false, network: false, storageFull: true });
+      this.set({ state: 'failed', error: 'Phone storage full. Shot not kept.', lost: false, network: false, storageFull: true, kept: false });
       this.processed = null;
       await this.forget();
       await this.release();
@@ -453,7 +456,7 @@ export class Shot {
     await this.dropRawFrame();
     this.release_lock();
     this.processed = null;
-    this.set({ state: 'queued', error: null });
+    this.set({ state: 'queued', error: null, kept: true });
     // ask the browser not to clear the queue when space runs low (once)
     if (!persistAsked) {
       persistAsked = true;

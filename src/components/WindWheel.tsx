@@ -4,8 +4,8 @@ import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, ChevronsLeftRi
 import { playAdvance, playTick, vibrate } from '@/lib/sound';
 import { cx } from './ui';
 
-/** Drag distance (px) for one full wind. */
-const WIND_DISTANCE = 200;
+/** Drag distance (px) for one full wind: one stroke across the wheel, the way the coach shows it. */
+export const WIND_DISTANCE = 96;
 const NOTCHES = 10;
 
 const GLOW = 'shadow-[0_0_0_2px_rgba(226,165,72,0.75),0_0_18px_2px_rgba(226,165,72,0.35)]';
@@ -23,7 +23,7 @@ const CHIP = 'pointer-events-none absolute flex h-[20px] items-center rounded-fu
  * no pointer movement, as VoiceOver and TalkBack send), winds it fully in one go.
  * `coach` shows a ghost thumb sliding along it (first use); it never takes a pointer.
  */
-export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, compact, turn, coach }: { wound: boolean; onWound: () => void; onEngage?: () => void; sound: boolean; nudge: number; vertical?: boolean; compact?: boolean; turn?: CSSProperties; coach?: boolean }) {
+export function WindWheel({ wound, onWound, onEngage, onShort, sound, nudge, vertical, compact, turn, coach, calm }: { wound: boolean; onWound: () => void; onEngage?: () => void; onShort?: () => void; sound: boolean; nudge: number; vertical?: boolean; compact?: boolean; turn?: CSSProperties; coach?: boolean; calm?: boolean }) {
   const reduce = useReducedMotion();
   const [travel, setTravel] = useState(wound ? WIND_DISTANCE : 0);
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
@@ -33,8 +33,11 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
   const done = useRef(wound);
   const [scope, animate] = useAnimate();
   const sideways = !!turn;
-  // a press that came with a pointer (a drag or a tap); a click without one is an assistive activation
-  const pointerAt = useRef(0);
+  // the end of a pointer press (a drag or a tap) or a key press: the click that follows it isn't an
+  // assistive activation; a click with neither just before it is
+  const pressEnd = useRef(0);
+  const travelRef = useRef(travel);
+  travelRef.current = travel;
   const [hideCoach, setHideCoach] = useState(false);
   const coachBack = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(coachBack.current), []);
@@ -100,11 +103,10 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
         // px, not rem: the camera's controls keep their size at large text (the viewfinder gives way instead)
         vertical ? (compact ? 'h-[80px] w-[56px]' : 'h-[96px] w-[56px]') : compact ? 'h-[48px] w-[96px]' : 'h-[56px] w-[96px]',
       )}
-      animate={!wound && !reduce ? { x: vertical ? 0 : [0, -3, 3, 0], y: vertical ? [0, -3, 3, 0] : 0 } : { x: 0, y: 0 }}
-      transition={!wound && !reduce ? { duration: 0.5, repeat: Infinity, repeatDelay: 1.6 } : { duration: 0 }}
+      animate={!wound && !reduce && !calm ? { x: vertical ? 0 : [0, -3, 3, 0], y: vertical ? [0, -3, 3, 0] : 0 } : { x: 0, y: 0 }}
+      transition={!wound && !reduce && !calm ? { duration: 0.5, repeat: Infinity, repeatDelay: 1.6 } : { duration: 0 }}
       onPointerDown={(e) => {
         onEngage?.();
-        pointerAt.current = Date.now();
         clearTimeout(coachBack.current);
         setHideCoach(true);
         (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -123,8 +125,11 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
         }
       }}
       onPointerUp={() => {
+        pressEnd.current = Date.now();
         // a plain tap turns it one notch (for anyone who can't drag)
         if (drag.current && !drag.current.moved) advance(WIND_DISTANCE / NOTCHES);
+        // a drag that stopped short: the camera says to keep going
+        else if (drag.current?.moved && !done.current && travelRef.current > 0) onShort?.();
         drag.current = null;
         setDragging(false);
         coachBack.current = setTimeout(() => setHideCoach(false), 1500);
@@ -135,8 +140,8 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
         coachBack.current = setTimeout(() => setHideCoach(false), 1500);
       }}
       onClick={() => {
-        // VoiceOver/TalkBack double-tap and switch access send a click with no pointer before it
-        if (Date.now() - pointerAt.current > 800) {
+        // VoiceOver/TalkBack double-tap and switch access send a click with no pointer press before it
+        if (Date.now() - pressEnd.current > 400) {
           onEngage?.();
           windFully();
         }
@@ -146,7 +151,7 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
         onEngage?.();
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          pointerAt.current = Date.now(); // the click that follows a key press isn't a second activation
+          pressEnd.current = Date.now(); // the click that follows a key press isn't a second activation
           windFully();
         } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
           e.preventDefault();
@@ -166,7 +171,7 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
       )}
       {/* knurled wheel */}
       <div
-        className={cx('absolute inset-0 overflow-hidden rounded-xl ring-1', wound ? 'ring-cream/40' : 'ring-black/60')}
+        className="absolute inset-0 overflow-hidden rounded-xl"
         style={{
           backgroundColor: '#1d1b1a',
           backgroundImage: vertical
@@ -176,6 +181,8 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
           boxShadow: 'inset 0 6px 10px rgba(255,255,255,0.08), inset 0 -8px 12px rgba(0,0,0,0.6)',
         }}
       />
+      {/* its edge, drawn on its own layer (the wheel's inset shading would override a ring): 3:1 on the body when wound */}
+      <div aria-hidden className={cx('pointer-events-none absolute inset-0 rounded-xl ring-1', wound ? 'ring-cream/45' : 'ring-black/60')} />
       {/* cylindrical shading */}
       <div className={cx('pointer-events-none absolute inset-0 rounded-xl', vertical ? 'bg-gradient-to-b' : 'bg-gradient-to-r', 'from-black/60 via-transparent to-black/60')} />
       {/* progress lip */}
@@ -183,7 +190,8 @@ export function WindWheel({ wound, onWound, onEngage, sound, nudge, vertical, co
         <div className={cx('bg-amber', vertical ? 'w-full' : 'h-full')} style={vertical ? { height: `${progress * 100}%` } : { width: `${progress * 100}%` }} />
       </div>
       {/* the chip: hollow WIND → solid READY (the slider's value text says the same to screen readers) */}
-      {coach && !wound && !hideCoach && <Coach vertical={!!vertical} travel={vertical && compact ? 34 : 50} />}
+      {/* the ghost thumb crosses the wheel's whole inner length, 8 px from each end: that one stroke winds it */}
+      {coach && !wound && !hideCoach && <Coach vertical={!!vertical} travel={vertical && compact ? 42 : 58} />}
       <span className={cx('pointer-events-none absolute left-1/2 -translate-x-1/2', vertical ? 'top-full mt-1.5' : '-top-[26px]')}>
         <AnimatePresence initial={false}>
           <motion.span

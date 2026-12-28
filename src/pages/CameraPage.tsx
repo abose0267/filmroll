@@ -32,6 +32,10 @@ type Stage = 'camera' | 'note' | 'last';
 
 /** Seconds to change your mind after the shutter. */
 const UNDO_SECONDS = 3;
+/** A shutter press while the camera is starting fires when it's live, if that's within this long. */
+const PRESS_HOLD_MS = 2000;
+/** "Keep winding…" stays until the wind is done (or this long). */
+const KEEP_WINDING_MS = 15_000;
 /** How long "You're in…" stays after joining. */
 const GREETING_MS = 4000;
 
@@ -258,7 +262,7 @@ function Counter({ remaining, saving, pending, style, sideways }: { remaining: n
   const digits = String(remaining).padStart(2, '0');
   return (
     <div className="relative shrink-0" style={style} aria-label={`${exposuresLeft(remaining)}${saving ? `, saving ${saving}` : ''}`} data-counter>
-      <div className={cx('relative grid place-items-center overflow-hidden rounded-lg bg-black font-mono text-lg shadow-inner', sideways ? 'size-11' : 'h-9 min-w-14 px-2', remaining <= 3 ? 'text-coral' : 'text-amber')}>
+      <div className={cx('relative grid place-items-center overflow-hidden rounded-lg bg-black font-mono text-lg shadow-inner', sideways ? 'size-11' : 'h-9 min-w-14 px-2', remaining <= 3 ? 'text-[#E8866A]' : 'text-amber')}>
         <span aria-hidden className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-white/[0.06]" />
         {reduce ? (
           <span className="[grid-area:1/1]">{digits}</span>
@@ -373,14 +377,20 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const [deadCoach, setDeadCoach] = useState(false);
   const deadPresses = useRef<number[]>([]);
   const deadCoachUsed = useRef(false);
-  const coach = windOn && !wound && stage === 'camera' && rollOpen && !tutorialOpen && (!coachDone || deadCoach);
+  // A camera notice (not asked yet, denied, no camera, busy, stopped, unsupported, developed, closed)
+  // owns the screen: no coach and no wind line then, and the wheel rests.
+  const noticeUp = !rollOpen || ['prompt', 'denied', 'none', 'busy', 'stopped', 'unsupported'].includes(camState);
+  const coach = windOn && !wound && stage === 'camera' && rollOpen && !tutorialOpen && !noticeUp && (!coachDone || deadCoach);
   // "Wind the film to shoot" for a device's first 3 shots; after that the wheel and shutter say it.
-  const [teachWind] = useState(() => readCount(KEYS.winds) < 3);
+  const [winds, setWinds] = useState(() => readCount(KEYS.winds));
+  const teachWind = winds < 3;
 
   // The shot in flight (shutter → undo window → saved) and its optional note.
   const shot = useRef<Shot | null>(null);
   // the shot between the shutter press and its frame being kept on the phone
   const pressing = useRef(new Set<Pressing>());
+  // shots saving after Done report back here (to correct the readout at once)
+  const background = useRef(new Map<Shot, (x: ShotSnapshot) => void>());
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -648,7 +658,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   /** The shutter is final: everything after this runs in the background. `pre` is the claim taken at the press. */
   function begin(b: ImageBitmap, at: number, j: Journal, pre?: number) {
     clear(); // a new shot: the last one's message is old news
-    if (windOn && woundState) bumpCount(KEYS.winds);
+    if (windOn && woundState) setWinds(bumpCount(KEYS.winds));
     setWound(false);
     setFrameShape(b.width > b.height ? 'landscape' : 'portrait');
     setFrameNo(roll.exposuresUsed + pendingSaves + waiting + 1);
@@ -662,7 +672,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       requestId: j.requestId, lock: j.lock, raw: j.raw,
       // after Done the shot saves in the background; only the one on screen updates the note screen
       onChange: (x) => {
-        if (shot.current !== s) return;
+        if (shot.current !== s) return background.current.get(s)?.(x);
         setSnap(x);
         setHeld(x.state === 'cancelled' || (x.state === 'failed' && (x.lost || x.storageFull)) ? null : x.state === 'saved' ? { id, roll: x.remaining ?? 0 } : x.state === 'queued' ? { id, queue: waitingRef.current } : { id });
         if (x.storageFull) say(STORAGE_FULL, 'error');
@@ -677,7 +687,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setUndoUntil(Date.now() + UNDO_SECONDS * 1000);
     setUndoLeft(UNDO_SECONDS);
     setStage('note');
-    const left = Math.max(0, remainingRef.current - 1);
+    // a press from the shutter already took its exposure off the counter (`pre`); the phone-camera fallback didn't
+    const left = Math.max(0, remainingRef.current - (pre != null ? 0 : 1));
     announce(`Shot taken. ${exposuresLeft(left)}. Undo for ${UNDO_SECONDS} seconds.`);
   }
 
@@ -704,11 +715,30 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       if (firing.current) return;
       firing.current = true;
       void shoot().finally(() => (firing.current = false));
-    } else nativeInput.current?.click();
+    } else if (camState === 'starting') {
+      // the camera is warming up (after a note, or opening): the shot fires once it's live
+      queuedPress.current = Date.now();
+    } else if (camState === 'denied' || camState === 'none' || camState === 'unsupported') nativeInput.current?.click();
   }
+  const queuedPress = useRef(0);
+  const pressLater = useRef(shutterPressed);
+  pressLater.current = shutterPressed;
+  useEffect(() => {
+    if (camState === 'starting') return;
+    const at = queuedPress.current;
+    queuedPress.current = 0;
+    // a press only counts for a moment: an old one never fires a surprise shot
+    if (camState === 'live' && at && Date.now() - at < PRESS_HOLD_MS) pressLater.current();
+  }, [camState]);
   const firing = useRef(false);
 
+  /** A drag stopped short of a full wind: say so until the wind is done (the slider's value says the %). */
+  function windShort() {
+    if (!noticeUp) say('Keep winding…', 'info', undefined, KEEP_WINDING_MS);
+  }
+
   function onWound() {
+    if (event?.text === 'Keep winding…') clear();
     setWound(true);
     announce('Film wound. Ready to shoot.');
     if (!coachDone) {
@@ -758,12 +788,13 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setTimeout(() => setBlink(false), reduce ? 0 : 220);
     // The frame's JPEG is made while the shot carries on; until its write starts, the unload
     // handlers keep the pixels instead.
+    const bitmap = await createImageBitmap(c);
     const written = canvasBlob(c).then((b) => {
       if (!p.raw && b) p.raw = keepRaw(rawOf(p, b));
       pressing.current.delete(p);
       return p.raw;
     });
-    begin(await createImageBitmap(c), p.at, { requestId, lock: p.lock, raw: written, seed: p.seed }, pre);
+    begin(bitmap, p.at, { requestId, lock: p.lock, raw: written, seed: p.seed }, pre);
   }
 
   /** The page is going away between the press and the frame's write: capture and keep it now, synchronously. */
@@ -823,6 +854,18 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       if (claim) setSaving((list) => (c ? list.map((x) => (x.id === claim.id ? c : x)) : list.filter((x) => x.id !== claim.id)));
     };
     const wasQueued = s.snapshot.state === 'queued';
+    // A server hiccup after Done: say at once that the shot is kept here and will upload (it's in the
+    // phone's journal, and joins the queue if the retries don't get through), not 10 s later.
+    let told = false;
+    const tell = () => {
+      if (told) return;
+      told = true;
+      say('Kept on this phone. Uploading soon.');
+      announce('Kept on this phone, uploads later.');
+    };
+    background.current.set(s, (x) => {
+      if (x.state === 'failed' && !x.lost && !x.storageFull && navigator.onLine) tell();
+    });
     (async () => {
       // no signal, or a server hiccup that outlasts the retries: it's kept on the phone and uploads by itself
       await s.commitOrKeep();
@@ -831,7 +874,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         // now counted as "waiting" (it may have joined the queue on the note screen already)
         settle(claim?.queue != null ? claim : claim && { id: claim.id, queue: waitingRef.current });
         await s.saveNote().catch(() => undefined);
-        if (!wasQueued || !navigator.onLine) say(navigator.onLine ? 'Kept on this phone. Uploading soon.' : 'No signal. Kept on this phone for now.');
+        if (!navigator.onLine) say('No signal. Kept on this phone for now.');
+        else if (!wasQueued) tell();
         return;
       }
       if (snap.state === 'saved') {
@@ -840,7 +884,10 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
         return;
       }
       if (snap.state === 'failed') say(snap.storageFull ? STORAGE_FULL : snap.lost ? 'Someone took the last frame first.' : 'A shot didn’t save. Check your signal.', 'error', snap.error ?? undefined);
-    })().finally(() => !settled && settle(null));
+    })().finally(() => {
+      background.current.delete(s);
+      if (!settled) settle(null);
+    });
   }
 
   /** Done never waits: the shot keeps saving in the background while you carry on. */
@@ -897,12 +944,13 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const keptOffline = status !== 'saved' && !gone && (offlineShot || !online || !!snap?.network);
   const noteStatus = snap?.lost ? <span className="text-[#F2A08F]">Someone took the last frame first.</span>
     : snap?.storageFull ? <span className="text-[#F2A08F]">{STORAGE_FULL}</span>
-    : keptOffline ? 'Kept on this phone · uploads later'
+    : keptOffline ? (snap?.kept ? 'Kept on this phone · uploads later' : 'Keeping it on this phone…')
     : status === 'queued' || status === 'failed' ? 'Kept on this phone. Uploading soon.'
     : status === 'saved' ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> On the roll</span>
     : status === 'committing' ? 'Saving to the roll…'
     : (snap?.progress ?? 0) >= 1 ? <span className="inline-flex items-center gap-1 text-cream"><Check className="size-4 text-amber" /> Tucked away</span>
-    : `Tucking it away… ${Math.round((snap?.progress ?? 0) * 100)}%`;
+    // never "100%" while it isn't done: that's "Tucked away"
+    : `Tucking it away… ${Math.min(99, Math.floor((snap?.progress ?? 0) * 100))}%`;
   const [picking, setPicking] = useState(false);
   const canSwitch = stage === 'camera' && (choices.length > 1 || (choices.length === 1 && choices[0].roll.id !== roll.id));
 
@@ -927,7 +975,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       : !online ? { kind: 'offline', text: waiting ? `Offline · ${waiting} waiting on this phone` : 'Offline · shots wait on this phone' }
       : waiting ? { kind: 'uploading', text: `Uploading ${waiting} waiting shot${waiting === 1 ? '' : 's'}…` }
       : stage === 'camera' && coach ? { kind: 'coach', text: 'Drag the wheel to wind the film' }
-      : stage === 'camera' && !wound && teachWind ? { kind: 'wind', text: 'Wind the film to shoot' }
+      : stage === 'camera' && !wound && teachWind && !noticeUp ? { kind: 'wind', text: 'Wind the film to shoot' }
       : clock ? { kind: 'clock', text: clock }
       : null;
   const clockId = useId();
@@ -1034,7 +1082,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       <div className="pointer-events-none absolute inset-0 rounded-[22px] shadow-[inset_0_0_60px_rgba(0,0,0,0.55)]" />
       {dateStamp}
       {/* flash and sound sit in the top corners, out of the thumb's way to the shutter (hollow = off, solid = on) */}
-      {live && (
+      {live && rollOpen && (
         <button className={cx(CORNER, 'left-1.5')} onClick={() => { setFlash(!flash); writePref('flash', !flash); }} aria-pressed={flash} aria-label={`Flash ${flash ? 'on' : 'off'}`}>
           <span className={cx(DISC, flash ? 'bg-amber text-body' : DISC_OFF)}>{flash ? <Zap className="size-5" style={turn} /> : <ZapOff className="size-5" style={turn} />}</span>
         </button>
@@ -1060,7 +1108,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   const wheel = (vertical: boolean, small: boolean, cls?: string) =>
     windOn && rollOpen && stage !== 'last' ? (
       <div className={cx('shrink-0', cls)}>
-        <WindWheel wound={wound} onWound={onWound} onEngage={enableTilt} sound={sound} nudge={nudge} vertical={vertical} compact={small} turn={sideways !== 'portrait' ? turn : undefined} coach={coach} />
+        <WindWheel wound={wound} onWound={onWound} onEngage={enableTilt} onShort={windShort} sound={sound} nudge={nudge} vertical={vertical} compact={small} turn={sideways !== 'portrait' ? turn : undefined} coach={coach} calm={noticeUp} />
       </div>
     ) : (
       <span className={cx(vertical ? 'h-[96px] w-[56px]' : small ? 'h-[48px] w-[96px]' : 'h-[56px] w-[96px]', 'shrink-0', cls)} aria-hidden />
@@ -1300,11 +1348,20 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
                           {wheel(false, compact)}
                         </>
                       ) : (
-                        <>
-                          {leftHand ? wheel(false, compact, 'justify-self-start') : switchBtn('justify-self-start')}
-                          {sideShutter(84)}
-                          {leftHand ? switchBtn('justify-self-end') : wheel(false, compact, 'justify-self-end')}
-                        </>
+                        // the wheel comes just before the shutter in tab order (wind, then shoot); the grid keeps the look
+                        leftHand ? (
+                          <>
+                            {wheel(false, compact, 'col-start-1 row-start-1 justify-self-start')}
+                            <div className="col-start-2 row-start-1">{sideShutter(84)}</div>
+                            {switchBtn('col-start-3 row-start-1 justify-self-end')}
+                          </>
+                        ) : (
+                          <>
+                            {switchBtn('col-start-1 row-start-1 justify-self-start')}
+                            {wheel(false, compact, 'col-start-3 row-start-1 justify-self-end')}
+                            <div className="col-start-2 row-start-1">{sideShutter(84)}</div>
+                          </>
+                        )
                       )}
                     </div>
                     </Leaving>

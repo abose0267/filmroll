@@ -126,7 +126,7 @@ export function ExposureMeter({ used, capacity, size = 120, dark }: { used: numb
       <div className={cx('absolute inset-0 grid place-items-center text-center', dark ? 'text-cream' : 'text-ink')}>
         <div>
           <div className="font-mono text-[26px] font-medium leading-none" style={{ fontSize: size * 0.22 }}>{used}</div>
-          <div className="font-mono text-xs opacity-60">/ {capacity}</div>
+          <div className="font-mono text-xs opacity-75">/ {capacity}</div>
         </div>
       </div>
     </div>
