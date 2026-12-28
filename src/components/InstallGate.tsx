@@ -15,16 +15,18 @@ function inviteFromPath(): string | null {
 
 function Step({ n, children }: { n: number; children: React.ReactNode }) {
   return (
-    <li className="flex items-center gap-3 rounded-2xl bg-cream px-4 py-3 text-left shadow-soft">
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink font-mono text-sm text-cream">{n}</span>
-      <span className="min-w-0 leading-snug">{children}</span>
+    <li className="flex min-h-14 items-center gap-3 px-4 py-3 text-left">
+      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink font-mono text-sm text-cream" aria-hidden>{n}</span>
+      <span className="min-w-0 text-body leading-snug text-ink">{children}</span>
     </li>
   );
 }
 
 function Key({ children }: { children: React.ReactNode }) {
-  return <span className="mx-0.5 inline-flex items-center gap-1 rounded-lg bg-paper-2 px-1.5 py-0.5 align-middle text-sm font-semibold">{children}</span>;
+  return <span className="mx-0.5 inline-flex items-center gap-1 rounded-lg bg-paper-2 px-2 py-1 align-middle text-[13px] font-semibold leading-none text-ink [&>svg]:size-3.5">{children}</span>;
 }
+
+const STEPS_CLASS = 'w-full divide-y divide-line overflow-hidden rounded-[14px] bg-cream ring-1 ring-line';
 
 /**
  * Shown on phones, in the browser, before signing up: FilmRoll asks to be
@@ -59,65 +61,65 @@ export default function InstallGate({ onSkip }: { onSkip: () => void }) {
   };
 
   return (
-    <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 pb-safe pt-safe" aria-labelledby="install-title">
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
+    <main className="mx-auto flex min-h-full max-w-lg flex-col px-5 pb-safe pt-safe" aria-labelledby="install-title">
+      <div className="flex flex-1 flex-col items-center justify-center py-6 text-center [@media(max-height:700px)]:py-3">
         <motion.img
           src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
           alt=""
-          className="size-24 rounded-[26px] shadow-soft"
-          initial={reduce ? false : { scale: 0.8, rotate: -8, opacity: 0 }}
+          className="size-[72px] rounded-[16px] ring-1 ring-black/6 [@media(orientation:landscape)_and_(max-height:500px)]:hidden"
+          initial={reduce ? false : { scale: 0.85, rotate: -6, opacity: 0 }}
           animate={{ scale: 1, rotate: 0, opacity: 1 }}
-          transition={{ type: 'spring', damping: 14 }}
+          transition={{ type: 'spring', damping: 16 }}
         />
-        <div className="space-y-2">
-          <h1 id="install-title" className="font-display text-4xl font-semibold">Put FilmRoll on your home screen</h1>
-          <p className="text-ink-soft">It’s a camera — keep it one tap away. Installed, it opens full-screen and can tell you when your film develops.</p>
-        </div>
+        <h1 id="install-title" className="mt-6 font-display text-title [@media(max-height:700px)]:mt-4 [@media(orientation:landscape)_and_(max-height:500px)]:mt-0">Put FilmRoll on your home screen</h1>
+        <p className="mt-2 text-body text-ink-soft">It’s a camera — keep it one tap away. Installed, it opens full-screen and can tell you when your film develops.</p>
 
         {invite && (
-          <div className="w-full rounded-3xl bg-amber/25 p-4 ring-1 ring-amber/40">
-            <p className="text-sm text-ink-soft">You’ve been invited! After installing, join with this code:</p>
-            <button onClick={copy} className="mt-2 inline-flex items-center gap-2 rounded-xl bg-cream px-4 py-2 font-mono text-xl tracking-widest shadow-soft active:scale-95" aria-label={`Copy invite code ${invite}`}>
-              {invite} {copied ? <Check className="size-5 text-coral" /> : <Copy className="size-5 text-ink-faint" />}
+          <div className="mt-6 w-full rounded-[22px] bg-cream p-5 ring-1 ring-line">
+            <p className="text-small text-ink-soft">You’ve been invited! After installing, join with this code:</p>
+            <button onClick={copy} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-paper-2 px-5 font-mono text-xl tracking-widest text-ink active:scale-[0.97]" aria-label={`Copy invite code ${invite}`}>
+              {invite} {copied ? <Check className="size-5 text-ok" aria-hidden /> : <Copy className="size-5 text-ink-faint" aria-hidden />}
             </button>
           </div>
         )}
 
-        {installed ? (
-          <p className="rounded-2xl bg-cream px-4 py-3 font-semibold shadow-soft">Installed! Open FilmRoll from your home screen. 🎞️</p>
-        ) : canPrompt ? (
-          <Button size="lg" className="w-full" icon={<Download className="size-5" />} onClick={() => void prompt()}>Install FilmRoll</Button>
-        ) : os === 'in-app' ? (
-          <ol className="w-full space-y-2">
-            <Step n={1}>Tap <Key>•••</Key> in this app’s corner</Step>
-            <Step n={2}>Choose <Key>Open in browser</Key> (Safari on iPhone)</Step>
-            <Step n={3}>Then add FilmRoll to your home screen from there</Step>
-          </ol>
-        ) : os === 'android' ? (
-          <ol className="w-full space-y-2">
-            <Step n={1}>Tap <Key>⋮</Key> in your browser’s menu</Step>
-            <Step n={2}>Choose <Key>Install app</Key> or <Key>Add to Home screen</Key></Step>
-            <Step n={3}>Open FilmRoll from your home screen</Step>
-          </ol>
-        ) : (
-          <ol className="w-full space-y-2">
-            <Step n={1}>Tap <Key><Share className="size-4" /> Share</Key> — on newer iPhones it’s inside <Key>•••</Key> next to the address bar</Step>
-            <Step n={2}>Scroll and tap <Key><PlusSquare className="size-4" /> Add to Home Screen</Key></Step>
-            <Step n={3}>Open FilmRoll from your home screen</Step>
-          </ol>
-        )}
+        <div className="mt-6 w-full [@media(max-height:700px)]:mt-4">
+          {installed ? (
+            <p className="rounded-[14px] bg-cream px-4 py-3 text-label ring-1 ring-line">Installed! Open FilmRoll from your home screen.</p>
+          ) : canPrompt ? (
+            <Button size="lg" className="w-full" icon={<Download className="size-5" />} onClick={() => void prompt()}>Install FilmRoll</Button>
+          ) : os === 'in-app' ? (
+            <ol className={STEPS_CLASS}>
+              <Step n={1}>Tap <Key>•••</Key> in this app’s corner</Step>
+              <Step n={2}>Choose <Key>Open in browser</Key> (Safari on iPhone)</Step>
+              <Step n={3}>Then add FilmRoll to your home screen from there</Step>
+            </ol>
+          ) : os === 'android' ? (
+            <ol className={STEPS_CLASS}>
+              <Step n={1}>Tap <Key>⋮</Key> in your browser’s menu</Step>
+              <Step n={2}>Choose <Key>Install app</Key> or <Key>Add to Home screen</Key></Step>
+              <Step n={3}>Open FilmRoll from your home screen</Step>
+            </ol>
+          ) : (
+            <ol className={STEPS_CLASS}>
+              <Step n={1}>Tap <Key><Share aria-hidden /> Share</Key> — on newer iPhones it’s inside <Key>•••</Key> next to the address bar</Step>
+              <Step n={2}>Scroll and tap <Key><PlusSquare aria-hidden /> Add to Home Screen</Key></Step>
+              <Step n={3}>Open FilmRoll from your home screen</Step>
+            </ol>
+          )}
+        </div>
       </div>
 
-      <div className="space-y-2 pb-4 text-center">
-        <button
-          className="h-11 px-4 text-sm font-semibold text-ink-soft underline-offset-4 active:underline"
+      <div className="pb-4 text-center">
+        <Button
+          variant="ghost"
           onClick={() => {
             skipInstall();
             onSkip();
           }}
         >
           Use it in the browser instead
-        </button>
+        </Button>
       </div>
     </main>
   );

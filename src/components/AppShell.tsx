@@ -7,7 +7,7 @@ import { markSeen, seen } from '@/lib/format';
 import { KEYS, readFlag } from '@/lib/cameraCopy';
 import { Bell, UsersRound, WifiOff, X } from 'lucide-react';
 import { useNotifications, useOnline } from '@/hooks/useData';
-import { Avatar, cx, useToastsSunk } from './ui';
+import { Avatar, cx, useToast, useToastsSunk } from './ui';
 import { useViewportLandscape } from '@/lib/orientation';
 import { ShutterFace, type ShutterFaceKind } from './Shutter';
 
@@ -289,6 +289,27 @@ function FirstRunTutorial({ shown, dismiss }: { shown: boolean; dismiss: () => v
 }
 
 /** The home-screen icon shows the unread Activity count (where the platform supports it; it never asks). */
+/**
+ * The first launch on a new build says so once ("FilmRoll updated"), so nobody wonders which version
+ * their phone is running. Never on a phone's very first launch, never twice for one build.
+ */
+const LAST_BUILD = 'filmroll:last-build';
+function UpdatedNote() {
+  const toast = useToast();
+  useEffect(() => {
+    const sha = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : '';
+    if (!sha) return;
+    try {
+      const prev = localStorage.getItem(LAST_BUILD);
+      localStorage.setItem(LAST_BUILD, sha);
+      if (prev && prev !== sha) toast('FilmRoll updated');
+    } catch {
+      /* private mode */
+    }
+  }, [toast]);
+  return null;
+}
+
 function AppBadge() {
   const unread = useUnread();
   useEffect(() => {
@@ -328,6 +349,7 @@ export default function AppShell() {
           {cameraOwnsNav ? null : rail ? <NavRail side="left" dark={dark} /> : <TabBar dark={dark} shutter={onHome ? shutter : null} />}
           <FirstRunTutorial {...tutorial} />
           <AppBadge />
+          <UpdatedNote />
         </div>
       </TutorialCtx.Provider>
     </ShutterCtx.Provider>

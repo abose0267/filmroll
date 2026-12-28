@@ -79,7 +79,7 @@
   color-scheme: light;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --nav-h: 56px;
+  --nav-h: calc(3.5rem + 1px); /* the bar is h-14 plus its 1 px top border; rem so it grows with larger text */
   --rail-w: 72px;
 }
 /* Sideways phones (landscape, 500 px tall or less): the bar becomes a left rail, so nothing is

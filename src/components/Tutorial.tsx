@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft } from 'lucide-react';
 import { Button, cx } from './ui';
-import { DisposableCamera, ExposureMeter, FilmCanister, FilmStrip } from './film';
+import { DisposableCamera, FilmCanister, FilmStrip, RollProgress } from './film';
 
 interface Step {
   title: string;
@@ -31,7 +31,7 @@ function WheelArt() {
       </span>
       <div className="relative">
         <div className="h-14 w-24 rounded-xl ring-1 ring-black/60" style={{ backgroundColor: '#1d1b1a', backgroundImage: 'repeating-linear-gradient(90deg, #3b3734 0 3px, #121110 3px 7px)' }} />
-        <span className="absolute -top-5 left-1/2 -translate-x-1/2 font-mono text-[10px] uppercase tracking-widest text-amber">wind ⟲</span>
+        <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-caption text-amber">wind ⟲</span>
       </div>
     </div>
   );
@@ -41,16 +41,16 @@ const STEPS: Step[] = [
   {
     title: 'Welcome to FilmRoll',
     body: 'A shared disposable camera for friends who live apart. Everyone adds little moments from their own life — and you see them all together, later.',
-    art: <DisposableCamera preset="warmVintage" remaining={24} width={240} />,
+    art: <DisposableCamera preset="warmVintage" counter={false} width={220} />,
   },
   {
     title: 'Start a group',
     body: 'Groups are private and invite-only. Create one, then share the invite link or code with your friends. You can be in several groups.',
     art: (
-      <div className="w-64 rounded-[24px] bg-[#5E5873] p-5 text-left text-[#F7EFE6] shadow-soft">
-        <p className="font-display text-2xl font-semibold">The Crew</p>
-        <p className="text-sm opacity-75">5 friends · 3 developed</p>
-        <p className="mt-3 rounded-xl bg-black/15 px-3 py-2 font-mono text-sm tracking-widest">ABCD-EFGH</p>
+      <div className="w-64 rounded-[24px] bg-[#5E5873] p-5 text-left text-[#F7EFE6]">
+        <p className="font-display text-section">The Crew</p>
+        <p className="text-small opacity-75">5 friends · 3 developed</p>
+        <p className="mt-3 rounded-[10px] bg-black/15 px-3 py-2 font-mono text-sm tracking-widest">ABCD-EFGH</p>
       </div>
     ),
   },
@@ -58,13 +58,11 @@ const STEPS: Step[] = [
     title: 'Load a roll',
     body: 'A roll has 12, 24 or 36 exposures shared by the whole group. It develops when it’s full, on a date you pick, or whichever comes first.',
     art: (
-      <div className="flex items-center gap-5">
-        <ExposureMeter used={17} capacity={24} size={110} />
-        <div className="text-left">
-          <p className="font-mono text-sm">17 / 24</p>
-          <p className="text-sm text-ink-soft">memories captured</p>
-          <p className="text-sm text-ink-soft">Developing Oct 31</p>
-        </div>
+      <div className="w-64 rounded-[22px] bg-cream p-5 text-left ring-1 ring-line">
+        <p className="text-card">October</p>
+        <p className="text-small text-ink-soft">Develops Oct 31</p>
+        <RollProgress used={17} capacity={24} className="mt-4" />
+        <p className="mt-2 text-small text-ink-soft">17 / 24 memories captured</p>
       </div>
     ),
   },
@@ -113,7 +111,7 @@ const STEPS: Step[] = [
     body: 'React, comment, save private favorites and download the originals. Developed rolls live under Groups → Past rolls forever, and old ones resurface on their anniversaries.',
     art: (
       <div className="flex gap-2 text-3xl">
-        {['❤️', '😂', '🥹', '📸'].map((e) => <span key={e} className="grid size-14 place-items-center rounded-full bg-cream shadow-soft">{e}</span>)}
+        {['❤️', '😂', '🥹', '📸'].map((e) => <span key={e} className="grid size-14 place-items-center rounded-full bg-cream ring-1 ring-line">{e}</span>)}
       </div>
     ),
   },
@@ -133,21 +131,21 @@ export default function Tutorial({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[55] flex flex-col bg-paper pb-safe pt-safe" role="dialog" aria-modal="true" aria-label="How FilmRoll works">
-      <div className="mx-auto flex w-full max-w-lg items-center justify-between px-4 py-2">
-        <button onClick={() => go(-1)} disabled={i === 0} className="grid size-11 place-items-center rounded-full disabled:opacity-0" aria-label="Previous">
-          <ChevronLeft className="size-6" />
+      <div className="mx-auto flex w-full max-w-lg items-center justify-between px-3 py-1">
+        <button onClick={() => go(-1)} disabled={i === 0} className="grid size-11 place-items-center rounded-full active:bg-ink/6 disabled:invisible" aria-label="Previous">
+          <ChevronLeft className="size-6" strokeWidth={1.75} />
         </button>
         <div className="flex gap-1.5" aria-hidden>
-          {STEPS.map((_, k) => <span key={k} className={cx('h-1.5 rounded-full transition-all', k === i ? 'w-6 bg-coral' : 'w-1.5 bg-ink/15')} />)}
+          {STEPS.map((_, k) => <span key={k} className={cx('h-1.5 rounded-full transition-all duration-200', k === i ? 'w-5 bg-ink' : 'w-1.5 bg-ink/15')} />)}
         </div>
-        <button onClick={onDone} className="h-11 px-3 text-sm font-semibold text-ink-soft">Skip</button>
+        <button onClick={onDone} className="h-11 rounded-full px-4 text-label text-ink-soft active:bg-ink/6">Skip</button>
       </div>
 
       <div className="relative mx-auto flex w-full max-w-lg flex-1 overflow-hidden">
         <AnimatePresence initial={false} custom={dir} mode="popLayout">
           <motion.div
             key={i}
-            className="absolute inset-0 flex flex-col items-center justify-center gap-10 px-8 text-center"
+            className="absolute inset-0 overflow-y-auto px-6"
             initial={reduce ? { opacity: 0 } : { x: dir * 60, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={reduce ? { opacity: 0 } : { x: -dir * 60, opacity: 0 }}
@@ -159,17 +157,17 @@ export default function Tutorial({ onDone }: { onDone: () => void }) {
               if (info.offset.x > 60) go(-1);
             }}
           >
-            <div className="grid min-h-48 place-items-center">{step.art}</div>
-            <div className="space-y-3">
-              <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-ink-faint">{i + 1} of {STEPS.length}</p>
-              <h2 className="font-display text-3xl font-semibold">{step.title}</h2>
-              <p className="mx-auto max-w-sm text-[17px] leading-relaxed text-ink-soft">{step.body}</p>
+            <div className="flex min-h-full flex-col items-center justify-center py-2 text-center">
+            <div className="grid h-[200px] shrink-0 place-items-center [@media(max-height:700px)]:h-[160px] [@media(max-height:700px)]:scale-[0.85]" aria-hidden>{step.art}</div>
+            <p className="mt-6 text-caption text-ink-faint [@media(max-height:700px)]:mt-3">{i + 1} of {STEPS.length}</p>
+            <h2 className="mt-1 font-display text-title">{step.title}</h2>
+            <p className="mx-auto mt-2 max-w-[320px] text-body text-ink-soft">{step.body}</p>
             </div>
           </motion.div>
         </AnimatePresence>
       </div>
 
-      <div className="mx-auto w-full max-w-lg px-6 pb-4 pt-2">
+      <div className="mx-auto w-full max-w-lg px-5 pb-4 pt-2">
         <Button size="lg" className="w-full" onClick={() => (last ? onDone() : go(1))}>{last ? 'Start shooting' : 'Next'}</Button>
       </div>
     </div>

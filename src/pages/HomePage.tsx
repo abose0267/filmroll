@@ -1,18 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { Button, FullScreenLoader } from '@/components/ui';
+import { Button, FullScreenLoader, ListGroup, buttonClass, cx } from '@/components/ui';
 import { DisposableCamera } from '@/components/film';
 import { ProfileButton } from '@/components/AppShell';
 import { PENDING_INVITE_KEY } from '@/components/InstallGate';
 import { Camera, useCameraSelection } from './CameraPage';
 import { JoinSheet, NoGroups, cardTheme, greeting } from './GroupsPage';
 import { developLine } from '@/lib/develop';
+import type { PresetId } from '@shared/types';
+
+/** The light Home's one centred block: a blank camera drawing, a heading, a line and one action. */
+function HomeBlock({ preset = 'classic35', title, children, action }: { preset?: PresetId; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <section className="flex flex-col items-center pt-6 text-center">
+      <DisposableCamera preset={preset} width={180} counter={false} />
+      <h2 className="mt-5 line-clamp-2 max-w-full break-words font-display text-section">{title}</h2>
+      {children && <p className="mt-2 max-w-[300px] text-body text-ink-soft">{children}</p>}
+      {action && <div className="mt-6 flex w-full max-w-[320px] flex-col gap-2">{action}</div>}
+    </section>
+  );
+}
 
 /**
- * Home is the camera: open the app and you're looking through the viewfinder,
- * with the tab bar's center button as the shutter. Brand-new accounts (no
- * group yet) get a welcome screen instead.
+ * Home is the camera: open the app and you're looking through the viewfinder, with the camera's
+ * own shutter under it (the tab bar's Camera tab is just a link). With no roll loaded it's a light
+ * page that says what to do next: start a group, start a roll, or wait for the one developing.
  */
 export default function HomePage() {
   const { profile } = useAuth();
@@ -41,61 +55,53 @@ export default function HomePage() {
 
   const firstName = profile?.displayName.split(' ')[0] ?? '';
   const developing = sel.rolls.find((r) => r.status === 'developing');
+  const only = sel.groups.length === 1 ? sel.groups[0] : null;
   return (
-    <div className="px-4">
-      <header className="mb-1 flex items-center justify-between pb-3 pt-safe">
-        <div>
-          <p className="font-mono text-[12px] uppercase tracking-[0.25em] text-ink-soft">FilmRoll</p>
-          <h1 className="font-display text-[28px] font-semibold leading-tight">{greeting()}, {firstName}</h1>
+    <div className="px-5">
+      <header className="pt-safe">
+        <div className="flex min-h-[52px] items-center gap-3">
+          <h1 className="min-w-0 flex-1 font-display text-title">{greeting()}{firstName ? `, ${firstName}` : ''}</h1>
+          <ProfileButton />
         </div>
-        <ProfileButton />
       </header>
-      {sel.groups.length === 0 ? (
-        <NoGroups onJoin={() => setJoining(true)} />
-      ) : developing && sel.groups.length === 1 ? (
-        // the only roll is developing: say so, with when
-        <section className="flex flex-col items-center gap-3 py-4 text-center">
-          <DisposableCamera preset={developing.preset} remaining={0} width={160} />
-          <h2 className="font-display text-2xl font-semibold">{developing.name} is developing</h2>
-          <p className="max-w-xs text-ink-soft">{developLine(developing, Date.now())}</p>
-          <Link to={`/g/${developing.groupId}`}><Button variant="secondary">Go to {sel.groups[0].name}</Button></Link>
-        </section>
-      ) : (
-        <section className="space-y-4 pt-2">
-          <div className="flex flex-col items-center gap-3 py-2 text-center">
-            <DisposableCamera preset="classic35" remaining={0} width={140} />
-            {sel.groups.length === 1 && !sel.groups[0].activeRollId ? (
-              <>
-                {/* the group's name goes in the heading (it wraps), so the button never cuts off */}
-                <h2 className="line-clamp-2 font-display text-2xl font-semibold">No roll in {sel.groups[0].name}</h2>
-                <Button className="mt-1 w-full max-w-sm" onClick={() => nav(`/g/${sel.groups[0].id}/new-roll`)}>Start a roll</Button>
-              </>
-            ) : (
-              <>
-                <h2 className="font-display text-2xl font-semibold">No roll in the camera</h2>
-                <p className="max-w-xs text-ink-soft">Load a new roll in one of your groups and the camera’s ready to shoot.</p>
-              </>
+      <div>
+        {sel.groups.length === 0 ? (
+          <NoGroups onJoin={() => setJoining(true)} />
+        ) : developing && only ? (
+          // the only roll is developing: say so, with when
+          <HomeBlock preset={developing.preset} title={`${developing.name} is developing`} action={<Link to={`/g/${developing.groupId}`} className={cx(buttonClass('secondary', 'lg'), 'w-full')}>Go to {only.name}</Link>}>
+            {developLine(developing, Date.now())}
+          </HomeBlock>
+        ) : only && !only.activeRollId ? (
+          // the group's name goes in the heading (it wraps), so the button never cuts off
+          <HomeBlock title={`No roll in ${only.name}`} action={<Button size="lg" className="w-full" icon={<Plus className="size-5" strokeWidth={2} />} onClick={() => nav(`/g/${only.id}/new-roll`)}>Start a roll</Button>} />
+        ) : (
+          <>
+            <HomeBlock title="No roll in the camera">Load a new roll in one of your groups and the camera’s ready to shoot.</HomeBlock>
+            {sel.groups.length > 1 && (
+              <ListGroup className="mb-6 mt-8">
+                {sel.groups.map((g) => {
+                  const t = cardTheme(g);
+                  const roll = sel.rolls.find((r) => r.groupId === g.id && r.id === g.activeRollId);
+                  return (
+                    <div key={g.id} className="flex min-h-14 items-center gap-3 pr-4">
+                      {/* the row is the way into the group; Start a roll sits beside it, not inside the link */}
+                      <Link to={`/g/${g.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 transition-colors active:bg-paper-2">
+                        <span aria-hidden className="size-11 shrink-0 rounded-[10px] ring-1 ring-inset ring-black/6" style={{ background: t.bg }} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-card">{g.name}</span>
+                          <span className="mt-0.5 block truncate text-small text-ink-soft">{roll ? `${roll.name} · ${developLine(roll, Date.now())}` : 'No roll loaded'}</span>
+                        </span>
+                      </Link>
+                      {!g.activeRollId && <Button size="sm" variant="secondary" className="shrink-0" onClick={() => nav(`/g/${g.id}/new-roll`)}>Start a roll</Button>}
+                    </div>
+                  );
+                })}
+              </ListGroup>
             )}
-          </div>
-          {sel.groups.length > 1 && (
-            <ul className="space-y-3">
-              {sel.groups.map((g) => {
-                const t = cardTheme(g);
-                const roll = sel.rolls.find((r) => r.groupId === g.id && r.id === g.activeRollId);
-                return (
-                  <li key={g.id} className="flex items-center gap-3 rounded-[22px] px-4 py-3 shadow-soft" style={{ background: t.bg, color: t.fg }}>
-                    <Link to={`/g/${g.id}`} className="min-w-0 flex-1">
-                      <p className="truncate font-display text-lg font-semibold">{g.name}</p>
-                      <p className={`truncate text-sm ${t.soft}`}>{roll ? `${roll.name} · ${developLine(roll, Date.now())}` : 'No roll loaded'}</p>
-                    </Link>
-                    {!g.activeRollId && <Button size="sm" variant="dark" onClick={() => nav(`/g/${g.id}/new-roll`)}>Start a roll</Button>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      )}
+          </>
+        )}
+      </div>
       <JoinSheet open={joining} onClose={() => setJoining(false)} />
     </div>
   );

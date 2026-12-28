@@ -14,7 +14,12 @@ createRoot(document.getElementById('root')!).render(
 // A new build activates at once (skipWaiting + clientsClaim); the page then reloads onto it, but
 // never while a shot's note is open: that waits until the note is saved or closed.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  const noteOpen = () => !!document.querySelector('main[aria-label="Camera"] .note-stage');
+  // a shot's note is open, or someone is typing (a comment, a group name): reloading would lose it
+  const noteOpen = () => {
+    if (document.querySelector('main[aria-label="Camera"] .note-stage')) return true;
+    const a = document.activeElement as HTMLElement | null;
+    return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable) && !(a as HTMLInputElement).disabled;
+  };
   let waiting: number | undefined;
   const reloadWhenSafe = () => {
     if (waiting !== undefined) return;

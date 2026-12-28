@@ -21,22 +21,23 @@ export default function PushPrompt() {
     setHidden(true);
   };
   return (
-    <section className="flex gap-3 rounded-3xl bg-ink p-4 text-cream shadow-soft" aria-label="Notifications">
-      <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-white/10">{status === 'needs-install' ? <Share className="size-5" /> : <BellRing className="size-5" />}</span>
-      <div className="min-w-0 flex-1 space-y-2">
+    <section className="flex gap-3 rounded-[22px] bg-cream p-4 ring-1 ring-line" aria-label="Notifications">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-paper-2 text-ink" aria-hidden>{status === 'needs-install' ? <Share className="size-5" strokeWidth={1.75} /> : <BellRing className="size-5" strokeWidth={1.75} />}</span>
+      <div className="min-w-0 flex-1 space-y-1.5">
         {status === 'needs-install' ? (
           <>
-            <p className="font-semibold">Want a ping when your film develops?</p>
-            <p className="text-sm text-cream/75">On iPhone, add FilmRoll to your Home Screen first: tap <b>Share</b> → <b>Add to Home Screen</b>, then open it from there.</p>
+            <p className="text-label text-ink">Want a ping when your film develops?</p>
+            <p className="text-small text-ink-soft">On iPhone, add FilmRoll to your Home Screen first: tap <b>Share</b> → <b>Add to Home Screen</b>, then open it from there.</p>
             <Button size="sm" variant="secondary" onClick={close}>Got it</Button>
           </>
         ) : (
           <>
-            <p className="font-semibold">Get a ping when your film develops?</p>
-            <p className="text-sm text-cream/75">Just the moments that matter — no streaks, no nagging. You can change it anytime in Profile.</p>
-            <div className="flex gap-2">
+            <p className="text-label text-ink">Get a ping when your film develops?</p>
+            <p className="text-small text-ink-soft">Just the moments that matter — no streaks, no nagging. You can change it anytime in Profile.</p>
+            <div className="flex flex-wrap gap-2 pt-1">
               <Button
                 size="sm"
+                variant="secondary"
                 loading={busy}
                 onClick={async () => {
                   setBusy(true);
@@ -54,7 +55,7 @@ export default function PushPrompt() {
               >
                 Turn on
               </Button>
-              <Button size="sm" variant="ghost" className="!text-cream" onClick={close}>Not now</Button>
+              <Button size="sm" variant="ghost" onClick={close}>Not now</Button>
             </div>
           </>
         )}

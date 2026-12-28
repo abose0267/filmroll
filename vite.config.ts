@@ -9,6 +9,9 @@ import { readFileSync } from 'node:fs';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 // Vercel exposes the commit being built; locally this is empty.
 const build = (process.env.VERCEL_GIT_COMMIT_SHA ?? '').slice(0, 7);
+// Shown in About ("Build abc1234 · Dec 28, 2026") so anyone can tell which build their phone runs.
+const buildSha = process.env.VERCEL_GIT_COMMIT_SHA || '';
+const buildDate = new Date().toISOString();
 
 // `npm run dev:phone`: HTTPS + one origin that proxies every emulator, so a phone
 // on the same Wi-Fi can use the app (camera needs HTTPS; emulators stay on localhost).
@@ -19,7 +22,7 @@ const emu = (port: number) => ({ target: `http://127.0.0.1:${port}`, changeOrigi
 
 export default defineConfig(async () => ({
   base,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(build) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(build), __BUILD_SHA__: JSON.stringify(buildSha), __BUILD_DATE__: JSON.stringify(buildDate) },
   plugins: [
     ...(phone ? [((await import('@vitejs/plugin-basic-ssl')).default() as PluginOption)] : []),
     react(),

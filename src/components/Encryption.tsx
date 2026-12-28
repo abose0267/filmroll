@@ -40,17 +40,17 @@ const CONS = [
 /** Plain-language pros and cons, shown before turning encryption on. */
 export function EncryptionExplainer() {
   return (
-    <div className="space-y-4 text-[15px] leading-relaxed">
+    <div className="space-y-5 text-body">
       <p className="text-ink-soft">
         Think of it like a lockbox: each photo is locked on the phone that took it, and only the phones of people in this group have the key.
       </p>
       <div className="space-y-2">
-        <p className="flex items-center gap-2 font-semibold"><ThumbsUp className="size-4 text-coral-deep" /> The good</p>
-        <ul className="space-y-2">{PROS.map((t) => <li key={t} className="rounded-2xl bg-paper-2 px-3 py-2">{t}</li>)}</ul>
+        <p className="flex items-center gap-2 text-label"><ThumbsUp className="size-4 text-terra" strokeWidth={1.75} aria-hidden /> The good</p>
+        <ul className="divide-y divide-line overflow-hidden rounded-[14px] bg-paper ring-1 ring-line">{PROS.map((t) => <li key={t} className="px-4 py-3 text-small text-ink">{t}</li>)}</ul>
       </div>
       <div className="space-y-2">
-        <p className="flex items-center gap-2 font-semibold"><ThumbsDown className="size-4 text-ink-soft" /> The trade-offs</p>
-        <ul className="space-y-2">{CONS.map((t) => <li key={t} className="rounded-2xl bg-paper-2 px-3 py-2">{t}</li>)}</ul>
+        <p className="flex items-center gap-2 text-label"><ThumbsDown className="size-4 text-ink-soft" strokeWidth={1.75} aria-hidden /> The trade-offs</p>
+        <ul className="divide-y divide-line overflow-hidden rounded-[14px] bg-paper ring-1 ring-line">{CONS.map((t) => <li key={t} className="px-4 py-3 text-small text-ink">{t}</li>)}</ul>
       </div>
     </div>
   );
@@ -76,26 +76,26 @@ export function GroupEncryption({ on, canEdit, onChange }: { on: boolean; canEdi
   return (
     <div className="space-y-3">
       <div className="flex items-start gap-3">
-        <span className={cx('grid size-10 shrink-0 place-items-center rounded-2xl', on ? 'bg-coral text-cream' : 'bg-paper-2 text-ink-soft')}>{on ? <Lock className="size-5" /> : <ShieldCheck className="size-5" />}</span>
+        <span className={cx('grid size-10 shrink-0 place-items-center rounded-full', on ? 'bg-ink text-cream' : 'bg-paper-2 text-ink-soft')} aria-hidden>{on ? <Lock className="size-5" strokeWidth={1.75} /> : <ShieldCheck className="size-5" strokeWidth={1.75} />}</span>
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">End-to-end encryption {on ? 'is on' : 'is off'}</p>
-          <p className="text-sm text-ink-soft">{on ? 'New photos and notes are locked on members’ phones. Only this group can see them.' : 'Optional. Lock photos so only this group’s phones can open them — not even FilmRoll.'}</p>
+          <p className="text-card">End-to-end encryption {on ? 'is on' : 'is off'}</p>
+          <p className="mt-0.5 text-small text-ink-soft">{on ? 'New photos and notes are locked on members’ phones. Only this group can see them.' : 'Optional. Lock photos so only this group’s phones can open them — not even FilmRoll.'}</p>
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {canEdit && (
           <Button size="sm" variant={on ? 'secondary' : 'primary'} onClick={() => setSheet(on ? 'off' : 'on')}>{on ? 'Turn off' : 'Turn on…'}</Button>
         )}
         <Button size="sm" variant="ghost" onClick={() => setSheet('info')}>What does this mean?</Button>
       </div>
-      {!canEdit && !on && <p className="text-xs text-ink-faint">Only the group’s owner or admins can turn it on.</p>}
+      {!canEdit && !on && <p className="text-caption text-ink-soft">Only the group’s owner or admins can turn it on.</p>}
 
       <Sheet open={sheet === 'on' || sheet === 'info'} onClose={() => setSheet(null)} title="End-to-end encryption" tall>
         <div className="space-y-5 pb-4">
           <EncryptionExplainer />
           {sheet === 'on' && (
             <div className="space-y-2">
-              <p className="text-sm text-ink-soft">After turning it on, everyone should make a recovery code in Profile — it’s the backup key.</p>
+              <p className="text-small text-ink-soft">After turning it on, everyone should make a recovery code in Profile — it’s the backup key.</p>
               <Button className="w-full" icon={<Lock className="size-5" />} loading={busy} onClick={() => apply(true)}>Turn on encryption</Button>
             </div>
           )}
@@ -103,7 +103,7 @@ export function GroupEncryption({ on, canEdit, onChange }: { on: boolean; canEdi
       </Sheet>
       <Sheet open={sheet === 'off'} onClose={() => setSheet(null)} title="Turn off encryption?">
         <div className="space-y-4 pb-4">
-          <p className="text-ink-soft">New photos will upload without end-to-end encryption (they’re still private to the group and hidden until the roll develops). Photos already taken stay locked and keep needing your phones’ keys.</p>
+          <p className="text-body text-ink-soft">New photos will upload without end-to-end encryption (they’re still private to the group and hidden until the roll develops). Photos already taken stay locked and keep needing your phones’ keys.</p>
           <Button variant="danger" className="w-full" loading={busy} onClick={() => apply(false)}>Turn off for new photos</Button>
         </div>
       </Sheet>
@@ -157,15 +157,15 @@ export function RecoveryCodeSection() {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm text-ink-soft">
+      <p className="text-small text-ink-soft">
         Your encrypted groups’ keys live on this phone{status ? ` (${status.keys} ${status.keys === 1 ? 'key' : 'keys'})` : ''}. A recovery code backs them up — locked with the code, so only you can use it.
       </p>
       {status?.backup && status.linked ? (
-        <p className="flex items-center gap-2 text-sm font-semibold"><Check className="size-4 text-coral" /> Backed up with your recovery code ({status.backup.count} {status.backup.count === 1 ? 'key' : 'keys'})</p>
+        <p className="flex items-center gap-2 text-label text-ok"><Check className="size-4 shrink-0" aria-hidden /> Backed up with your recovery code ({status.backup.count} {status.backup.count === 1 ? 'key' : 'keys'})</p>
       ) : status?.backup ? (
-        <p className="text-sm font-semibold">You have a recovery code. Enter it to unlock your photos on this phone.</p>
+        <p className="text-label">You have a recovery code. Enter it to unlock your photos on this phone.</p>
       ) : (
-        <p className="text-sm font-semibold text-coral-deep">No recovery code yet — make one so you can never get locked out.</p>
+        <p className="text-label text-terra">No recovery code yet — make one so you can never get locked out.</p>
       )}
       <div className="flex flex-wrap gap-2">
         {status?.backup && !status.linked && <Button size="sm" icon={<KeyRound className="size-4" />} onClick={() => setRestoring(true)}>Enter recovery code</Button>}
@@ -174,13 +174,13 @@ export function RecoveryCodeSection() {
 
       <Sheet open={!!code} onClose={() => setCode(null)} title="Your recovery code">
         <div className="space-y-4 pb-4">
-          <p className="text-ink-soft">Write it down or save it in your password manager. FilmRoll can’t show it again or reset it{status?.backup ? ', and any older code stops working' : ''}.</p>
+          <p className="text-body text-ink-soft">Write it down or save it in your password manager. FilmRoll can’t show it again or reset it{status?.backup ? ', and any older code stops working' : ''}.</p>
           <button
             onClick={() => code && navigator.clipboard?.writeText(code).then(() => setCopied(true), () => undefined)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-paper-2 px-4 py-4 font-mono text-lg tracking-wider active:scale-[0.99]"
+            className="flex w-full items-center justify-center gap-2 rounded-[14px] bg-paper-2 px-4 py-4 font-mono text-lg tracking-wider text-ink active:scale-[0.99]"
             aria-label="Copy recovery code"
           >
-            <span data-testid="recovery-code">{code}</span> {copied ? <Check className="size-5 text-coral" /> : <Copy className="size-5 text-ink-faint" />}
+            <span data-testid="recovery-code">{code}</span> {copied ? <Check className="size-5 text-ok" aria-hidden /> : <Copy className="size-5 text-ink-faint" aria-hidden />}
           </button>
           <Button className="w-full" onClick={() => setCode(null)}>I’ve saved it</Button>
         </div>
