@@ -45,6 +45,11 @@ export default defineConfig(async () => ({
         ],
       },
       workbox: {
+        // A new build takes over as soon as it's installed (main.tsx reloads at a safe moment),
+        // and the previous build's precache is dropped, so a deploy shows on the next open.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         // App shell only. Photos are fetched with an auth header from the photo
         // function and are never put in a service-worker cache.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],

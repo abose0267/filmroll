@@ -12,10 +12,10 @@ import { useViewportLandscape } from '@/lib/orientation';
 import { ShutterFace, type ShutterFaceKind } from './Shutter';
 
 /**
- * The camera on the home tab hands its shutter to the big center button, so the
- * tab bar's camera button *is* the shutter while you're looking through it. On
- * the note screen the same button saves the shot (✓), so both taps land on the
- * same spot.
+ * Legacy: the home camera used to hand its shutter to the tab bar's center button. The bar is
+ * flat now and the Camera tab is always a link; the camera has its own shutter. While a camera
+ * still registers one (until CameraPage drops useNavShutter), it is drawn *inside* the flat bar's
+ * center cell, never above it.
  */
 export interface NavShutter {
   kind: 'shutter' | 'save';
@@ -32,16 +32,31 @@ const ShutterCtx = createContext<(s: NavShutter | null) => void>(() => undefined
 const TutorialCtx = createContext(false);
 export const useTutorialOpen = () => useContext(TutorialCtx);
 
+/** Same query as the `--nav-h: 0` rule in index.css: a phone held sideways (landscape, ≤ 500 px tall). */
+const SIDEWAYS = '(orientation: landscape) and (max-height: 500px)';
+/** True on a sideways phone, where every AppShell route gets the left NavRail instead of the bottom bar. */
+export function useSideways(): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(SIDEWAYS).matches);
+  useEffect(() => {
+    const m = matchMedia(SIDEWAYS);
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, []);
+  return on;
+}
+
 /** Unread Activity, for the tab bar's badge, the landscape rail and the home-screen icon. */
 function useUnread() {
   const { data: notes } = useNotifications();
   return notes.filter((n) => !n.read).length;
 }
 
-function Badge({ n, dark }: { n: number; dark?: boolean }) {
+function Badge({ n }: { n: number }) {
   if (!n) return null;
-  // cream on the dark bar; ink on coral on the light one (cream on coral was too faint)
-  return <span className={cx('absolute -right-2.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[12px] font-bold leading-5', dark ? 'bg-cream text-body' : 'bg-coral text-ink')}>{n > 9 ? '9+' : n}</span>;
+  // ink on coral 4.6:1, on the light bar and the dark one alike
+  return <span aria-hidden className="absolute -right-1.5 -top-2 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-ink">{n > 9 ? '9+' : n}</span>;
 }
 
 export function useNavShutter(s: NavShutter | null) {
@@ -53,110 +68,136 @@ export function useNavShutter(s: NavShutter | null) {
   useEffect(() => () => set(null), [set]);
 }
 
-function Tab({ to, label, icon, badge, dark }: { to: string; label: string; icon: React.ReactNode; badge?: number; dark?: boolean }) {
+/** The Camera tab's icon: the shutter motif (a coral disc with a cream dot), inside the bar. */
+function CameraGlyph() {
+  return (
+    <span aria-hidden className="grid size-[26px] place-items-center rounded-full bg-coral ring-[1.5px] ring-inset ring-cream/80">
+      <span className="size-2.5 rounded-full bg-cream" />
+    </span>
+  );
+}
+
+type Dest = 'groups' | 'camera' | 'activity';
+const DESTS: { id: Dest; to: string; label: string }[] = [
+  { id: 'groups', to: '/groups', label: 'Groups' },
+  { id: 'camera', to: '/', label: 'Camera' },
+  { id: 'activity', to: '/notifications', label: 'Activity' },
+];
+
+/** One destination: icon (with the active pill behind it) over a caption. The whole cell is the link. */
+function NavItem({ d, dark, unread, className }: { d: (typeof DESTS)[number]; dark?: boolean; unread: number; className?: string }) {
+  const icon = d.id === 'groups' ? <UsersRound className="size-[22px]" strokeWidth={1.75} /> : d.id === 'activity' ? <Bell className="size-[22px]" strokeWidth={1.75} /> : <CameraGlyph />;
   return (
     <NavLink
-      to={to}
+      to={d.to}
+      end={d.id === 'camera'}
+      aria-label={d.id === 'activity' && unread ? `Activity, ${unread} new` : d.id === 'camera' ? 'Camera' : undefined}
       className={({ isActive }) =>
-        cx('relative flex h-full flex-1 flex-col items-center justify-center gap-0.5 text-[12px] font-semibold transition-colors', dark ? (isActive ? 'text-cream' : 'text-cream/65') : isActive ? 'text-ink' : 'text-ink-faint')
+        cx(
+          'group flex flex-col items-center justify-center gap-0.5 text-caption transition-colors duration-200',
+          dark ? (isActive ? 'text-cream' : 'text-cream/68') : isActive ? 'text-ink' : 'text-ink-faint',
+          className,
+        )
       }
     >
-      <span className="relative">
-        {icon}
-        <Badge n={badge ?? 0} dark={dark} />
-      </span>
-      {label}
+      {({ isActive }) => (
+        <>
+          <span className={cx('relative grid h-7 w-[52px] place-items-center rounded-full transition-colors duration-200', isActive && (dark ? 'bg-white/10' : 'bg-ink/8'))}>
+            {icon}
+            {d.id === 'activity' && (
+              <span className="absolute left-1/2 top-0 ml-[3px]">
+                <Badge n={unread} />
+              </span>
+            )}
+          </span>
+          <span className="whitespace-nowrap">{d.label}</span>
+        </>
+      )}
     </NavLink>
   );
 }
 
-/** Center tab: goes to the camera, and is the shutter (or the ✓ that saves a shot) once you're there. */
-function CameraTab({ shutter, onHome, dark }: { shutter: NavShutter | null; onHome: boolean; dark: boolean }) {
-  if (onHome && shutter) {
-    const save = shutter.kind === 'save';
-    const face: ShutterFaceKind = save ? (shutter.ready ? 'saveArmed' : shutter.arming ? 'arming' : 'saveInert') : shutter.ready ? 'cocked' : 'hollow';
-    return (
-      <div className="-mt-[28px] flex flex-1 justify-center">
-        <button
-          type="button"
-          onClick={shutter.fire}
-          aria-label={shutter.label}
-          aria-disabled={(save && !shutter.ready) || shutter.inert ? true : undefined}
-          data-shutter
-          className="grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 ring-body transition-transform active:scale-90 aria-disabled:active:scale-100 motion-reduce:active:scale-100"
-        >
-          <ShutterFace face={face} ringed />
-        </button>
-      </div>
-    );
-  }
+/** Transitional: a shutter the home camera still registers, drawn inside the bar's center cell. */
+function BarShutter({ shutter }: { shutter: NavShutter }) {
+  const save = shutter.kind === 'save';
+  const face: ShutterFaceKind = save ? (shutter.ready ? 'saveArmed' : shutter.arming ? 'arming' : 'saveInert') : shutter.ready ? 'cocked' : 'hollow';
   return (
-    <NavLink to="/" end aria-label="Camera" className="-mt-[28px] flex flex-1 justify-center">
-      <span className={cx('grid size-[70px] place-items-center rounded-full bg-body shadow-soft ring-4 transition active:scale-90', dark ? 'ring-body' : 'ring-paper')}>
-        <span className="grid size-[54px] place-items-center rounded-full bg-coral ring-2 ring-cream/80">
-          <span className="size-5 rounded-full bg-cream/90" />
-        </span>
-      </span>
-    </NavLink>
+    <div className="grid place-items-center">
+      <button
+        type="button"
+        onClick={shutter.fire}
+        aria-label={shutter.label}
+        aria-disabled={(save && !shutter.ready) || shutter.inert ? true : undefined}
+        data-shutter
+        className="grid size-14 place-items-center rounded-full transition-transform active:scale-90 aria-disabled:active:scale-100 motion-reduce:active:scale-100"
+      >
+        <ShutterFace face={face} ringed />
+      </button>
+    </div>
   );
 }
 
-export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
-  const loc = useLocation();
-  const onHome = loc.pathname === '/';
-  // dark whenever the home camera is up (it takes over toasts), also in landscape where it keeps its own shutter
-  const cameraUp = useToastsSunk();
-  const landscape = useViewportLandscape();
-  const dark = onHome && (!!shutter || cameraUp);
+/** The upright bottom bar: flat, 56 px + the home indicator, nothing above its top edge. */
+export function TabBar({ dark, shutter }: { dark?: boolean; shutter?: NavShutter | null }) {
   const unread = useUnread();
-  // the landscape camera has its own rail at the side (and only one shutter)
-  if (onHome && cameraUp && landscape) return null;
   return (
     <nav
       aria-label="Main"
-      className={cx('fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md transition-colors', dark ? 'border-white/5 bg-body' : 'border-line/70 bg-cream/95')}
+      className={cx('fixed inset-x-0 bottom-0 z-40 border-t transition-colors duration-200', dark ? 'border-white/6 bg-body' : 'border-line bg-cream/95 backdrop-blur-md')}
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
-      {/* with the camera up the bar lines up with the camera's own 480 px column */}
-      <div className={cx('mx-auto flex h-[var(--nav-h)] items-center', dark ? 'max-w-[480px]' : 'max-w-lg')}>
-        <Tab to="/groups" label="Groups" icon={<UsersRound className="size-[22px]" />} dark={dark} />
-        <CameraTab shutter={shutter} onHome={onHome} dark={dark} />
-        <Tab to="/notifications" label="Activity" icon={<Bell className="size-[22px]" />} badge={unread} dark={dark} />
+      <div className="mx-auto grid h-14 max-w-[480px] grid-cols-3">
+        {DESTS.map((d) => (d.id === 'camera' && shutter ? <BarShutter key={d.id} shutter={shutter} /> : <NavItem key={d.id} d={d} dark={dark} unread={unread} className="h-14" />))}
       </div>
     </nav>
   );
 }
 
+/** Kept for existing imports: the bottom bar as AppShell draws it on the current route. */
+export function BottomNav({ shutter }: { shutter: NavShutter | null }) {
+  const onHome = useLocation().pathname === '/';
+  const cameraUp = useToastsSunk();
+  return <TabBar dark={onHome && (!!shutter || cameraUp)} shutter={onHome ? shutter : null} />;
+}
+
 /**
- * The landscape camera's navigation: a slim rail at the edge, so the viewfinder gets the
- * height and there's only one shutter (under the thumb on the other side). On `/camera`
- * it holds only the ✕.
+ * The sideways navigation: a rail down one edge with Groups, Camera, Activity (same order as the
+ * bar), and with `withProfile` the avatar link at the bottom. Light routes get it fixed at the left
+ * (72 px + the notch inset); the camera places it inside its own stage with `position="absolute"`.
+ */
+export function NavRail({ side = 'left', dark, withProfile, position = 'fixed' }: { side?: 'left' | 'right'; dark?: boolean; withProfile?: boolean; position?: 'fixed' | 'absolute' }) {
+  const unread = useUnread();
+  const inset = side === 'left' ? 'env(safe-area-inset-left, 0px)' : 'env(safe-area-inset-right, 0px)';
+  return (
+    <nav
+      aria-label="Main"
+      className={cx(
+        'inset-y-0 z-40 flex flex-col items-center gap-2 pb-3',
+        position === 'fixed' ? 'fixed w-[calc(var(--rail-w)+var(--inset))]' : 'absolute w-16',
+        side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+        dark ? 'border-white/6 bg-body' : 'border-line bg-cream/95 backdrop-blur-md',
+      )}
+      style={{ ['--inset' as string]: position === 'fixed' ? inset : '0px', paddingTop: 'max(var(--safe-top), 12px)', ...(position === 'fixed' && (side === 'left' ? { paddingLeft: inset } : { paddingRight: inset })) }}
+    >
+      {DESTS.map((d) => (
+        <NavItem key={d.id} d={d} dark={dark} unread={unread} className={cx('h-14 w-16 shrink-0 rounded-[14px]', dark ? 'active:bg-white/8' : 'active:bg-ink/6')} />
+      ))}
+      {withProfile && <ProfileButton className="mt-auto" />}
+    </nav>
+  );
+}
+
+/**
+ * The camera's rail. On `/camera` (`onClose`) it holds only the ✕; on Home it is the dark NavRail
+ * with the avatar, inside the camera's stage (64 px, where the stage expects it).
  */
 export function CameraRail({ side, onClose }: { side: 'left' | 'right'; onClose?: () => void }) {
-  const unread = useUnread();
-  const item = 'flex size-14 flex-col items-center justify-center gap-0.5 rounded-2xl text-[0.75rem] font-semibold active:bg-white/10';
+  if (!onClose) return <NavRail side={side} dark withProfile position="absolute" />;
   return (
-    <nav aria-label={onClose ? 'Camera' : 'Main'} className={cx('absolute inset-y-0 z-10 flex w-16 flex-col items-center gap-2 bg-body py-3', side === 'left' ? 'left-0 border-r' : 'right-0 border-l', 'border-white/5')}>
-      {onClose ? (
-        <button type="button" onClick={onClose} aria-label="Close camera" className="grid size-11 place-items-center rounded-full text-cream active:bg-white/10">
-          <X className="size-6" />
-        </button>
-      ) : (
-        <>
-          <NavLink to="/groups" className={({ isActive }) => cx(item, isActive ? 'text-cream' : 'text-cream/65')}>
-            <UsersRound className="size-[22px]" />
-            Groups
-          </NavLink>
-          <NavLink to="/notifications" className={({ isActive }) => cx(item, isActive ? 'text-cream' : 'text-cream/65')} aria-label={unread ? `Activity, ${unread} new` : 'Activity'}>
-            <span className="relative">
-              <Bell className="size-[22px]" />
-              <Badge n={unread} dark />
-            </span>
-            Activity
-          </NavLink>
-          <ProfileButton className="mt-auto" />
-        </>
-      )}
+    <nav aria-label="Camera" className={cx('absolute inset-y-0 z-10 flex w-16 flex-col items-center gap-2 bg-body py-3', side === 'left' ? 'left-0 border-r' : 'right-0 border-l', 'border-white/6')}>
+      <button type="button" onClick={onClose} aria-label="Close camera" className="grid size-11 place-items-center rounded-full text-cream active:bg-white/10">
+        <X className="size-6" />
+      </button>
     </nav>
   );
 }
@@ -266,14 +307,25 @@ export default function AppShell() {
   const loc = useLocation();
   const [shutter, setShutter] = useState<NavShutter | null>(null);
   const tutorial = useTutorialShown();
+  const onHome = loc.pathname === '/';
+  // the home camera is up while it holds the toasts (its readout shows them)
+  const cameraUp = useToastsSunk();
+  const sideways = useSideways();
+  const landscape = useViewportLandscape();
+  // a landscape home camera draws its own rail (one shutter, at the side): no nav from here
+  const cameraOwnsNav = onHome && cameraUp && landscape;
+  const rail = sideways && !cameraOwnsNav;
+  const dark = onHome && (!!shutter || cameraUp);
   return (
     <ShutterCtx.Provider value={setShutter}>
       <TutorialCtx.Provider value={tutorial.shown}>
-        <div className="mx-auto min-h-full max-w-lg pb-nav">
-          <div key={loc.pathname.split('/').slice(0, 3).join('/')}>
-            <Outlet />
+        <div className={cx('min-h-full pb-nav', rail && 'pl-rail')}>
+          <div className="mx-auto max-w-lg">
+            <div key={loc.pathname.split('/').slice(0, 3).join('/')}>
+              <Outlet />
+            </div>
           </div>
-          <BottomNav shutter={shutter} />
+          {cameraOwnsNav ? null : rail ? <NavRail side="left" dark={dark} /> : <TabBar dark={dark} shutter={onHome ? shutter : null} />}
           <FirstRunTutorial {...tutorial} />
           <AppBadge />
         </div>
