@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import { Check } from 'lucide-react';
 import { useGroup } from '@/hooks/useData';
-import { Button, Field, FullScreenLoader, PageHeader, Segmented, TextInput, Toggle, cx, useToast } from '@/components/ui';
+import { Button, Chip, Field, FullScreenLoader, ListGroup, ListRow, PageHeader, Segmented, TextInput, Toggle, cx, useToast } from '@/components/ui';
 import { DisposableCamera } from '@/components/film';
 import { api, errorMessage } from '@/lib/api';
 import { fromLocalInput, toLocalInput } from '@/lib/format';
@@ -22,7 +22,7 @@ function PresetSwatch({ id }: { id: PresetId }) {
     p.warmth > 0.15 ? `sepia(${p.warmth * 0.9})` : '',
   ].join(' ');
   return (
-    <div className="relative h-16 w-full overflow-hidden rounded-xl" style={{ filter }}>
+    <div className="relative aspect-[3/2] w-full overflow-hidden rounded-[10px]" style={{ filter }}>
       <div className="absolute inset-0 bg-gradient-to-b from-[#7fb2e0] via-[#f3c58c] to-[#4f7a4a]" />
       <div className="absolute bottom-2 left-3 size-6 rounded-full bg-[#e5654b]" />
       <div className="absolute inset-0" style={{ boxShadow: `inset 0 0 ${18 * p.vignette + 4}px rgba(0,0,0,${0.3 + p.vignette * 0.5})` }} />
@@ -38,7 +38,8 @@ export default function NewRollPage() {
   const toast = useToast();
   const reduce = useReducedMotion();
   const { data: group, loading } = useGroup(gid);
-  const [name, setName] = useState('');
+  // starts on the first suggestion, so Load is live on arrival; focusing a suggested name selects it to type over
+  const [name, setName] = useState<string>(ROLL_NAME_SUGGESTIONS[0]);
   const [capacity, setCapacity] = useState<number>(DEFAULT_CAPACITY);
   const [mode, setMode] = useState<DevelopMode>('either');
   const defaultDate = useMemo(() => {
@@ -75,69 +76,79 @@ export default function NewRollPage() {
     <div>
       <PageHeader back={`/g/${group.id}`} title="Load a new roll" sub={group.name} />
       <div className="space-y-7 px-5 pt-2">
-        <motion.div key={preset} className="flex justify-center py-2" initial={reduce ? false : { rotate: -4, y: 8, opacity: 0.6 }} animate={{ rotate: -2, y: 0, opacity: 1 }} transition={{ type: 'spring', damping: 12 }}>
-          <DisposableCamera preset={preset} remaining={capacity} label={name || 'New roll'} width={270} />
+        <motion.div key={preset} className="flex justify-center py-1" initial={reduce ? false : { rotate: -4, y: 8, opacity: 0.6 }} animate={{ rotate: -2, y: 0, opacity: 1 }} transition={{ type: 'spring', damping: 12 }}>
+          <DisposableCamera preset={preset} width={180} counter={false} />
         </motion.div>
 
-        <Field label="Roll name">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="October Memories" maxLength={LIMITS.rollName} />
-        </Field>
-        <div className="-mt-4 flex flex-wrap gap-2">
-          {ROLL_NAME_SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => setName(s)} className="rounded-full bg-cream px-3 py-1.5 text-sm ring-1 ring-line active:bg-paper-2">{s}</button>
-          ))}
+        <div>
+          <Field label="Roll name">
+            <TextInput
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onFocus={(e) => {
+                const el = e.currentTarget;
+                // after the tap has placed the caret (mobile Safari would undo an immediate select)
+                if (ROLL_NAME_SUGGESTIONS.includes(el.value)) requestAnimationFrame(() => el.select());
+              }}
+              placeholder="Name this roll"
+              maxLength={LIMITS.rollName}
+            />
+          </Field>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {ROLL_NAME_SUGGESTIONS.slice(0, 6).map((s) => <Chip key={s} selected={name === s} onClick={() => setName(s)}>{s}</Chip>)}
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <p className="text-sm font-semibold">Exposures</p>
+        <div>
+          <p className="mb-2 text-label">Exposures</p>
           <Segmented label="Exposures" value={capacity} onChange={setCapacity} options={CAPACITIES.map((c) => ({ value: c, label: `${c} photos` }))} />
         </div>
 
-        <div className="space-y-2">
-          <p className="text-sm font-semibold">Develop</p>
-          <div role="radiogroup" aria-label="When the roll develops" className="space-y-2">
-            {([
-              ['either', 'Whichever comes first', 'On a date, or sooner if the roll fills up'],
-              ['date', 'On a date', 'Reveal everything on a set day'],
-              ['full', 'When the roll is full', 'Reveal as soon as the last shot is taken'],
-            ] as [DevelopMode, string, string][]).map(([v, t, d]) => (
-              <button key={v} type="button" role="radio" aria-checked={mode === v} onClick={() => setMode(v)} className={cx('flex w-full items-center gap-3 rounded-2xl bg-cream px-4 py-3 text-left ring-1 transition', mode === v ? 'ring-2 ring-coral' : 'ring-line')}>
-                <span className={cx('grid size-5 place-items-center rounded-full ring-2', mode === v ? 'bg-coral ring-coral' : 'ring-ink/20')}>{mode === v && <Check className="size-3 text-cream" />}</span>
-                <span>
-                  <span className="block font-semibold">{t}</span>
-                  <span className="block text-sm text-ink-soft">{d}</span>
-                </span>
-              </button>
-            ))}
+        <div>
+          <p className="mb-2 text-label">Develop</p>
+          <div role="radiogroup" aria-label="When the roll develops">
+            <ListGroup>
+              {([
+                ['either', 'Whichever comes first', 'On a date, or sooner if the roll fills up'],
+                ['date', 'On a date', 'Reveal everything on a set day'],
+                ['full', 'When the roll is full', 'Reveal as soon as the last shot is taken'],
+              ] as [DevelopMode, string, string][]).map(([v, t, d]) => (
+                <ListRow key={v} radio selected={mode === v} onClick={() => setMode(v)} title={t} detail={d} size="label" />
+              ))}
+            </ListGroup>
           </div>
           {developsOnDate(mode) && (
-            <Field label="Development date" hint="Shown to everyone in their own time zone." error={error && /date/i.test(error) ? error : null}>
-              <TextInput type="datetime-local" value={date} min={toLocalInput(Date.now() + 3_600_000)} onChange={(e) => setDate(e.target.value)} />
-            </Field>
+            <div className="mt-4">
+              <Field label="Development date" hint="Shown to everyone in their own time zone." error={error && /date/i.test(error) ? error : null}>
+                <TextInput type="datetime-local" value={date} min={toLocalInput(Date.now() + 3_600_000)} onChange={(e) => setDate(e.target.value)} />
+              </Field>
+            </div>
           )}
         </div>
 
-        <div className="space-y-2">
-          <p className="text-sm font-semibold">Film</p>
+        <div>
+          <p className="mb-2 text-label">Film</p>
           <div role="radiogroup" aria-label="Film aesthetic" className="grid grid-cols-2 gap-3">
             {PRESET_IDS.map((id) => (
-              <button key={id} type="button" role="radio" aria-checked={preset === id} onClick={() => setPreset(id)} className={cx('space-y-2 rounded-2xl bg-cream p-2 pb-3 text-left ring-1 transition', preset === id ? 'ring-2 ring-coral' : 'ring-line')}>
+              <button key={id} type="button" role="radio" aria-checked={preset === id} onClick={() => setPreset(id)} className={cx('relative rounded-[14px] bg-cream p-2 pb-3 text-left transition active:scale-[0.98]', preset === id ? 'ring-2 ring-terra' : 'ring-1 ring-line')}>
                 <PresetSwatch id={id} />
-                <span className="block px-1 font-semibold leading-tight">{PRESETS[id].name}</span>
-                <span className="block px-1 text-xs text-ink-soft">{PRESETS[id].description}</span>
+                {preset === id && <span aria-hidden className="absolute right-3 top-3 grid size-6 place-items-center rounded-full bg-terra text-cream"><Check className="size-3.5 stroke-[3]" /></span>}
+                <span className="mt-2 block px-1 text-label">{PRESETS[id].name}</span>
+                <span className="mt-0.5 block px-1 text-caption text-ink-soft">{PRESETS[id].description}</span>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="rounded-3xl bg-cream px-4 shadow-soft">
-          <Toggle label="Date stamp" description="Print the date in the corner of each photo, like a real point-and-shoot." checked={dateStamp} onChange={setDateStamp} />
-        </div>
-
+        <ListGroup>
+          <Toggle className="px-4" label="Date stamp" description="Print the date in the corner of each photo, like a real point-and-shoot." checked={dateStamp} onChange={setDateStamp} />
+        </ListGroup>
+        <p className="text-center text-caption text-ink-soft">Exposures and film can’t be changed after the roll starts.</p>
+      </div>
+      <div className="sticky bottom-[calc(var(--nav-h)+var(--safe-bottom))] z-10 mt-4 border-t border-line bg-cream/95 px-5 py-3 backdrop-blur-md">
         <Button size="lg" className="w-full" loading={busy} disabled={!name.trim() || (!!error && !/name/i.test(error))} onClick={start}>
           Load {capacity} exposures
         </Button>
-        <p className="pb-4 text-center text-xs text-ink-soft">Exposures and film can’t be changed after the roll starts.</p>
       </div>
     </div>
   );

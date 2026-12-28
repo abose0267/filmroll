@@ -6,8 +6,12 @@ import { usePhoto, type PhotoVariant } from '@/lib/photos';
 import { cx } from './ui';
 import { SCRIM, textOn } from '@/lib/theme';
 
-/** Illustrated disposable camera, tinted by the roll's film. */
-export function DisposableCamera({ preset, remaining, label, width = 260, className }: { preset: PresetId; remaining?: number; label?: string; width?: number; className?: string }) {
+/**
+ * Illustrated disposable camera, tinted by the roll's film. It prints only the brand and the stock
+ * code, never user text (`label` is still accepted, and ignored). `counter={false}` draws the counter
+ * window blank, for screens that state the count once elsewhere.
+ */
+export function DisposableCamera({ preset, remaining, width = 260, className, counter = true }: { preset: PresetId; remaining?: number; /** @deprecated ignored: the drawing never prints roll names */ label?: string; width?: number; className?: string; counter?: boolean }) {
   const c = PRESETS[preset].canister;
   const h = width * 0.62;
   return (
@@ -50,12 +54,15 @@ export function DisposableCamera({ preset, remaining, label, width = 260, classN
         {/* fitted to the label panel, so a wider fallback font never runs under the lens */}
         <text x="24" y="80" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="15" textLength="60" lengthAdjust="spacingAndGlyphs">FilmRoll</text>
         <text x="24" y="98" fill={c.text} fontFamily="DM Mono, monospace" fontSize="10" opacity="0.85">{PRESETS[preset].code}</text>
-        {label && <text x="178" y="80" fill={c.text} fontFamily="DM Sans, sans-serif" fontWeight="600" fontSize="9" opacity="0.9">{label.length > 13 ? `${label.slice(0, 12).trim()}…` : label}</text>}
         {/* counter window */}
         <rect x="200" y="94" width="38" height="22" rx="6" fill="#141210" />
-        <text x="219" y="110" textAnchor="middle" fill="#F2C14E" fontFamily="DM Mono, monospace" fontWeight="500" fontSize="14">
-          {remaining == null ? '--' : String(remaining).padStart(2, '0')}
-        </text>
+        {counter ? (
+          <text x="219" y="110" textAnchor="middle" fill="#F2C14E" fontFamily="DM Mono, monospace" fontWeight="500" fontSize="14">
+            {remaining == null ? '--' : String(remaining).padStart(2, '0')}
+          </text>
+        ) : (
+          <rect x="203" y="97" width="16" height="6" rx="2" fill="#fff" opacity="0.07" />
+        )}
         {/* wind wheel */}
         <g>
           {Array.from({ length: 9 }, (_, i) => <rect key={i} x={236 + (i % 2) * 2} y={22 + i * 4} width="14" height="2" rx="1" fill="#1d1b1a" />)}
@@ -91,7 +98,7 @@ export function FilmCanister({ preset, title, sub, className }: { preset: Preset
       {/* film leader */}
       <path d="M90 40 h22 v42 h-22 z" fill="#3a2a1d" />
       {[44, 52, 60, 68, 76].map((y) => <rect key={y} x="105" y={y} width="4" height="4" rx="1" fill="#F4EBDD" opacity="0.8" />)}
-      <text x="55" y="50" textAnchor="middle" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="12">FilmRoll</text>
+      <text x="55" y="50" textAnchor="middle" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="12" textLength="48" lengthAdjust="spacingAndGlyphs" textRendering="geometricPrecision">FilmRoll</text>
       <text x="55" y="66" textAnchor="middle" fill={c.text} fontFamily="DM Mono, monospace" fontSize="8.5" opacity="0.9">{PRESETS[preset].code}</text>
       <foreignObject x="22" y="70" width="66" height="26">
         <div style={{ color: c.text, fontFamily: 'DM Sans, sans-serif', fontWeight: 600, fontSize: 8, lineHeight: '10px', textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{title}</div>
@@ -101,7 +108,7 @@ export function FilmCanister({ preset, title, sub, className }: { preset: Preset
   );
 }
 
-/** Circular exposure meter: "18 / 24". */
+/** Circular exposure meter: "18 / 24". Superseded by RollProgress in light UI (kept for the tutorial art). */
 export function ExposureMeter({ used, capacity, size = 120, dark }: { used: number; capacity: number; size?: number; dark?: boolean }) {
   const reduce = useReducedMotion();
   const r = 44;
@@ -130,6 +137,30 @@ export function ExposureMeter({ used, capacity, size = 120, dark }: { used: numb
           <div className="font-mono text-xs opacity-75">/ {capacity}</div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * How much of a roll is shot: segmented cells up to 24 exposures, one continuous bar above.
+ * Pair it with a "0 / 12 memories captured" line so the count is never colour-only.
+ */
+export function RollProgress({ used, capacity, fg = '#D9714E', track = 'rgb(43 38 34 / 0.1)', height = 6, className }: { used: number; capacity: number; fg?: string; track?: string; height?: number; className?: string }) {
+  const reduce = useReducedMotion();
+  const n = Math.max(0, Math.min(used, capacity));
+  const meter = { role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': capacity, 'aria-valuenow': n, 'aria-label': `${n} of ${capacity} exposures used` } as const;
+  const ease = reduce ? 'none' : 'background-color 200ms cubic-bezier(.2,.8,.2,1), width 200ms cubic-bezier(.2,.8,.2,1)';
+  if (capacity <= 24)
+    return (
+      <div {...meter} className={cx('grid w-full gap-[2px]', className)} style={{ gridTemplateColumns: `repeat(${Math.max(1, capacity)}, minmax(0, 1fr))`, height }}>
+        {Array.from({ length: capacity }, (_, i) => (
+          <span key={i} className="rounded-[2px]" style={{ background: i < n ? fg : track, transition: ease }} />
+        ))}
+      </div>
+    );
+  return (
+    <div {...meter} className={cx('w-full overflow-hidden rounded-full', className)} style={{ height, background: track }}>
+      <span className="block h-full rounded-full" style={{ width: `${capacity ? (n / capacity) * 100 : 0}%`, background: fg, transition: ease }} />
     </div>
   );
 }
@@ -258,7 +289,7 @@ export function AlbumCover({ roll, groupName, photos, className }: { roll: RollD
       </div>
       {/* text that reads on the canister's colour (ink on coral, a band on mid tones) */}
       <div className={cx(on.scrim && '-mx-2 rounded-2xl px-2 py-1.5')} style={{ color: on.fg, background: on.scrim ? SCRIM : undefined }}>
-        <p className={cx('font-mono text-[11px] uppercase tracking-[0.2em]', on.soft)}>{groupName}</p>
+        <p className={cx('eyebrow truncate', on.soft)}>{groupName}</p>
         <h2 className="font-display text-3xl font-semibold leading-tight">{roll.name}</h2>
         <p className={cx('mt-1 text-sm', on.soft)}>
           {roll.exposuresUsed} {roll.exposuresUsed === 1 ? 'memory' : 'memories'} · developed {roll.developedAt ? new Date(roll.developedAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : ''}

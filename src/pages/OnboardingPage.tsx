@@ -4,9 +4,9 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 import { getDownloadURL } from 'firebase/storage';
-import { Camera } from 'lucide-react';
+import { Camera, ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { Avatar, Button, Field, TextInput, cx, useToast } from '@/components/ui';
+import { Avatar, Button, Field, IconButton, TextInput, useToast } from '@/components/ui';
 import { DisposableCamera, FilmStrip } from '@/components/film';
 import { db, storage } from '@/lib/firebase';
 import { errorMessage } from '@/lib/api';
@@ -16,9 +16,9 @@ import { LIMITS } from '@shared/constants';
 import { cleanText, displayNameError } from '@shared/validation';
 
 const SLIDES = [
-  { title: 'Make a roll.', body: 'Start a shared disposable camera with your friends — 12, 24 or 36 exposures.', art: <DisposableCamera preset="classic35" remaining={24} width={240} /> },
+  { title: 'Make a roll.', body: 'Start a shared disposable camera with your friends — 12, 24 or 36 exposures.', art: <DisposableCamera preset="classic35" counter={false} width={220} /> },
   { title: 'Capture life.', body: 'Everyone adds little moments from their day. The photos stay hidden — even from you.', art: <HiddenFrames /> },
-  { title: 'Develop together.', body: 'When the roll is full or its date arrives, everyone’s memories are revealed at once.', art: <DisposableCamera preset="warmVintage" remaining={0} width={240} /> },
+  { title: 'Develop together.', body: 'When the roll is full or its date arrives, everyone’s memories are revealed at once.', art: <DisposableCamera preset="warmVintage" counter={false} width={220} /> },
 ];
 
 function HiddenFrames() {
@@ -76,13 +76,19 @@ export default function OnboardingPage() {
     }
   }
 
+  const total = SLIDES.length + 1;
   return (
-    <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 pb-safe pt-safe">
-      <div className="flex justify-between py-2">
-        <div className="flex gap-1.5" aria-hidden>
-          {[...SLIDES, null].map((_, i) => <span key={i} className={cx('h-1.5 rounded-full transition-all', i === step ? 'w-6 bg-coral' : 'w-1.5 bg-ink/15')} />)}
-        </div>
-        {!onProfile && <button className="text-sm font-semibold text-ink-soft" onClick={() => setStep(SLIDES.length)}>Skip</button>}
+    <main className="mx-auto flex min-h-full max-w-lg flex-col px-5 pb-safe pt-safe">
+      <div className="h-1 overflow-hidden rounded-full bg-paper-2" aria-hidden>
+        <div className="h-full rounded-full bg-ink transition-[width] duration-200 ease-out-soft" style={{ width: `${((step + 1) / total) * 100}%` }} />
+      </div>
+      <div className="flex min-h-[52px] items-center justify-between">
+        {step > 0 ? (
+          <IconButton label="Back" className="-ml-3" onClick={() => setStep((s) => Math.max(0, s - 1))}>
+            <ChevronLeft className="size-6" strokeWidth={1.75} />
+          </IconButton>
+        ) : <span />}
+        {!onProfile && <Button variant="ghost" size="sm" className="-mr-3" onClick={() => setStep(SLIDES.length)}>Skip</Button>}
       </div>
       <AnimatePresence mode="wait">
         <motion.div
@@ -100,23 +106,23 @@ export default function OnboardingPage() {
           }}
         >
           {!onProfile ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-              <div className="grid h-56 place-items-center">{SLIDES[step].art}</div>
-              <div className="space-y-3">
-                <h1 className="font-display text-4xl font-semibold">{SLIDES[step].title}</h1>
-                <p className="mx-auto max-w-xs text-lg text-ink-soft">{SLIDES[step].body}</p>
+            <div className="flex flex-1 flex-col items-center justify-center gap-8 pb-4 text-center [@media(max-height:700px)]:gap-5">
+              <div className="grid h-52 place-items-center [@media(max-height:700px)]:h-40 [@media(max-height:700px)]:scale-90">{SLIDES[step].art}</div>
+              <div className="space-y-2">
+                <h1 className="font-display text-title">{SLIDES[step].title}</h1>
+                <p className="mx-auto max-w-[320px] text-copy text-ink-soft">{SLIDES[step].body}</p>
               </div>
             </div>
           ) : (
-            <div className="flex-1 space-y-6 pt-6">
+            <div className="flex-1 space-y-6 pt-2">
               <div className="space-y-2 text-center">
-                <h1 className="font-display text-3xl font-semibold">Load your camera</h1>
-                <p className="text-ink-soft">This is how friends will see you.</p>
+                <h1 className="font-display text-title">Load your camera</h1>
+                <p className="text-copy text-ink-soft">This is how friends will see you.</p>
               </div>
               <div className="flex justify-center">
                 <button type="button" onClick={() => file.current?.click()} className="relative" aria-label="Choose a profile photo">
                   <Avatar name={name || 'You'} url={preview} size={96} />
-                  <span className="absolute -bottom-1 -right-1 grid size-9 place-items-center rounded-full bg-ink text-cream ring-4 ring-paper"><Camera className="size-4" /></span>
+                  <span className="absolute -bottom-1 -right-1 grid size-9 place-items-center rounded-full bg-ink text-cream ring-4 ring-paper"><Camera className="size-4" strokeWidth={1.75} aria-hidden /></span>
                 </button>
                 <input
                   ref={file}
@@ -142,7 +148,7 @@ export default function OnboardingPage() {
           )}
         </motion.div>
       </AnimatePresence>
-      <div className="pb-4 pt-6">
+      <div className="pb-4 pt-4">
         {onProfile ? (
           <Button size="lg" className="w-full" loading={busy} onClick={finish}>Start using FilmRoll</Button>
         ) : (

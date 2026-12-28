@@ -218,15 +218,15 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
     return (
       <div className="space-y-2" data-save-roll>
         {online ? (
-          <Button variant="dark" className="w-full" icon={<Download className="size-5" />} onClick={() => void start(sorted)}>
+          <Button size="lg" className="w-full" icon={<Download className="size-5" strokeWidth={1.75} />} onClick={() => void start(sorted)}>
             Save all {sorted.length}
           </Button>
         ) : (
-          <div role="button" aria-disabled="true" className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-paper-2 text-[15px] font-semibold text-ink-soft ring-1 ring-line">
+          <div role="button" aria-disabled="true" className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-paper-2 text-label text-ink-soft ring-1 ring-line">
             <WifiOff className="size-5" aria-hidden /> Connect to save photos
           </div>
         )}
-        {st.note && <p className="text-center text-sm text-ink-soft">{st.note}</p>}
+        {st.note && <p className="text-center text-small text-ink-soft">{st.note}</p>}
       </div>
     );
   }
@@ -239,8 +239,8 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
     : st.at === 'all' ? 1
     : st.at === 'partial' || st.at === 'stopped' ? st.saved / st.total
     : 0;
-  const icon = st.at === 'saved' || st.at === 'all' ? <Check className="size-4 shrink-0 text-coral-deep" aria-hidden />
-    : st.at === 'partial' || st.at === 'none' ? <AlertCircle className="size-4 shrink-0 text-[#b5443a]" aria-hidden />
+  const icon = st.at === 'saved' || st.at === 'all' ? <Check className="size-4 shrink-0 text-ok" aria-hidden />
+    : st.at === 'partial' || st.at === 'none' ? <AlertCircle className="size-4 shrink-0 text-danger" aria-hidden />
     : null;
   let action: { label: string; onClick: () => void } | null = null;
   let hint: string | undefined;
@@ -267,30 +267,30 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
   if (st.at === 'stopped') action = { label: 'Save the rest', onClick: () => void start(sorted.slice(st.saved)) };
 
   return (
-    <div className="rounded-[20px] bg-cream px-4 pb-4 pt-3 ring-1 ring-inset ring-line" data-save-roll>
+    <div className="rounded-[22px] bg-cream px-4 pb-4 pt-3 ring-1 ring-inset ring-line" data-save-roll>
       <div className="flex min-h-11 items-center justify-between gap-2">
         {/* the line is the live region; while counting it's busy, so screen readers hear it at most once a second */}
-        <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-ink" role="status" aria-live="polite" aria-busy={st.at === 'getting' && line !== spoken ? true : undefined}>
+        <p className="flex min-w-0 items-center gap-1.5 text-label text-ink" role="status" aria-live="polite" aria-busy={st.at === 'getting' && line !== spoken ? true : undefined}>
           {icon}
           <span>{line}</span>
         </p>
         {working && st.at !== 'packing' && (
-          <button type="button" onClick={cancel} className="-mr-3 h-11 shrink-0 px-3 text-sm font-semibold text-ink-soft">Cancel</button>
+          <button type="button" onClick={cancel} className="-mr-3 h-11 shrink-0 rounded-full px-3 text-label text-ink-soft active:bg-ink/6">Cancel</button>
         )}
       </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-paper-2">
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-paper-2">
         {/* done is full at once (no slide that the "All N are on your phone" line could beat) */}
         <div className={cx('h-full rounded-full bg-coral-deep', st.at !== 'all' && 'transition-[width] duration-200 motion-reduce:transition-none')} style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
       {action && (
-        <Button variant="dark" className="mt-3 w-full" icon={st.at === 'ready' || st.at === 'saved' ? <Download className="size-5" /> : undefined} onClick={action.onClick}>
+        <Button className="mt-3 w-full" icon={st.at === 'ready' || st.at === 'saved' ? <Download className="size-5" /> : undefined} onClick={action.onClick}>
           {action.label}
         </Button>
       )}
       {st.at === 'all' && !st.zip && (
-        <button type="button" className="mx-auto mt-2 flex h-11 items-center px-3 text-sm text-ink-soft" onClick={() => setSt({ at: 'idle' })}>Save again</button>
+        <button type="button" className="mx-auto mt-2 flex h-11 items-center rounded-full px-3 text-label text-ink-soft active:bg-ink/6" onClick={() => setSt({ at: 'idle' })}>Save again</button>
       )}
-      {hint && <p className={cx('mt-2 text-center text-[13px] text-ink-soft')}>{hint}</p>}
+      {hint && <p className={cx('mt-2 text-center text-caption text-ink-soft')}>{hint}</p>}
     </div>
   );
 }

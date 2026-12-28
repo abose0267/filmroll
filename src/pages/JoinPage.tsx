@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Button, FullScreenLoader, useToast } from '@/components/ui';
+import { ChevronLeft } from 'lucide-react';
+import { AvatarStack, Button, FullScreenLoader, IconButton, buttonClass, cx, useToast } from '@/components/ui';
 import { DisposableCamera } from '@/components/film';
 import { api, errorMessage } from '@/lib/api';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { shotsRemaining } from '@shared/rolls';
 import type { GroupDoc, RollDoc } from '@shared/types';
-import { textOnTheme } from '@/lib/theme';
+import { SCRIM, textOnTheme } from '@/lib/theme';
 import { useAuth } from '@/hooks/useAuth';
 import { formatInviteCode, normalizeInviteCode } from '@shared/validation';
 
@@ -64,24 +65,36 @@ export default function JoinPage() {
   // ink on the coral theme, like every other surface with a theme colour behind its text
   const t = textOnTheme(preview?.theme);
 
+  const [others, count] = preview ? othersOf(preview, profile?.displayName) : [[], 0];
+
   return (
-    <main className="mx-auto flex min-h-full max-w-lg flex-col px-6 pb-safe pt-safe">
-      <div className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-        <DisposableCamera preset="classic35" width={220} />
+    <main className="mx-auto flex min-h-full max-w-lg flex-col px-5 pb-safe pt-safe">
+      <div className="flex min-h-[52px] items-center">
+        <IconButton label="Back" className="-ml-3" onClick={() => (history.length > 1 ? nav(-1) : nav('/'))}>
+          <ChevronLeft className="size-6" strokeWidth={1.75} />
+        </IconButton>
+      </div>
+      <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
+        <DisposableCamera preset="classic35" counter={false} width={180} className="[@media(max-height:700px)]:h-auto [@media(max-height:700px)]:w-[140px] [@media(orientation:landscape)_and_(max-height:500px)]:hidden" />
         {error ? (
           <>
-            <h1 className="font-display text-3xl font-semibold">Hmm, that invite didn’t work</h1>
-            <p className="text-ink-soft">{error}</p>
-            <Link to="/"><Button variant="secondary">Go home</Button></Link>
+            <h1 className="mt-6 font-display text-title">Hmm, that invite didn’t work</h1>
+            <p className="mt-2 text-copy text-ink-soft">{error}</p>
+            <Link to="/" className={cx(buttonClass('secondary'), 'mt-6')}>Go home</Link>
           </>
         ) : preview && (
           <>
-            <p className="font-mono text-xs uppercase tracking-[0.25em] text-ink-faint">You’re invited to</p>
-            <div className="w-full rounded-[26px] p-6 shadow-soft" style={{ background: t.bg, color: t.fg }}>
-              <h1 className="font-display text-3xl font-semibold">{preview.name}</h1>
-              <p className={t.soft}>{peopleLine(...othersOf(preview, profile?.displayName))}</p>
+            <div className={cx('mt-6 w-full rounded-[24px] p-6 text-left', t.id === 'cream' && 'ring-1 ring-black/8')} style={{ background: t.bg, color: t.fg }}>
+              <p className={cx('eyebrow', t.soft)}>You’re invited to</p>
+              <h1 className="mt-1 break-words font-display text-title">{preview.name}</h1>
+              {others.length > 0 && (
+                <div className={cx('mt-4 flex items-center gap-3', t.scrim && 'w-fit rounded-full px-2 py-1')} style={t.scrim ? { background: SCRIM } : undefined}>
+                  <AvatarStack people={others.map((name) => ({ name, photoURL: null }))} size={32} max={4} ring={t.bg} />
+                  <p className={cx('min-w-0 text-small', t.soft)}>{peopleLine(others, count)}</p>
+                </div>
+              )}
             </div>
-            <p className="font-mono text-sm text-ink-soft">{formatInviteCode(code!)}</p>
+            <p className="mt-3 font-mono text-sm text-ink-soft">{formatInviteCode(code!)}</p>
           </>
         )}
       </div>

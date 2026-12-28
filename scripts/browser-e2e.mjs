@@ -214,7 +214,7 @@ try {
   // "Capture a memory" opens the camera on the home tab, where the tab bar's center button is the shutter
   await alice.page.getByRole('button', { name: 'Capture a memory' }).click();
   await alice.page.waitForURL(/\/\?g=/);
-  await alice.page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Take photo/ }).waitFor();
+  await alice.page.getByRole('main', { name: 'Camera' }).getByRole('button', { name: /^Take photo/ }).waitFor();
   log((await alice.page.getByRole('button', { name: /^Take photo/ }).count()) === 1, 'home camera: the center tab is the (only) shutter');
   log(await alice.page.getByRole('link', { name: 'Profile and settings' }).isVisible(), 'profile button in the top right of the camera');
   await alice.page.waitForFunction(() => {
@@ -501,7 +501,7 @@ try {
   await alice.page.reload();
   await alice.page.getByRole('button', { name: /Shooting on Second Crew, Weekend roll/ }).waitFor();
   log(true, 'switching rolls from the shutter view sticks');
-  await alice.page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: /^Take photo/ }).click();
+  await alice.page.getByRole('main', { name: 'Camera' }).getByRole('button', { name: /^Take photo/ }).click();
   await noteAndDone(alice.page, 'plain group shot');
   await savesSettled(alice.page);
   await alice.page.getByLabel('11 exposures left').waitFor({ timeout: 15000 });

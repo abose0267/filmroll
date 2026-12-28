@@ -35,10 +35,14 @@ export function CameraNotice({ kind, heading, body, hint, primary, secondary, sm
   return (
     <div role="group" aria-labelledby={id} data-notice={kind} className={cx('absolute inset-0 grid place-items-center text-center', small ? 'p-3' : 'p-5')}>
       <div className={cx('flex w-full flex-col items-center', small ? 'max-w-[340px] gap-1.5' : 'max-w-[280px] gap-3')}>
-        {!small && <Icon className="size-8 text-cream/60" aria-hidden />}
-        <p id={id} className="line-clamp-2 text-[15px] font-semibold leading-snug text-cream">{heading}</p>
-        {body && <p className="text-sm leading-snug text-cream/75">{body}</p>}
-        {hint && <p className={cx('font-mono text-[12px] leading-snug text-amber', small && 'line-clamp-2')}>{hint}</p>}
+        {!small && (
+          <span className="mb-1 grid size-14 place-items-center rounded-full bg-body-2 ring-1 ring-inset ring-white/8">
+            <Icon className="size-[26px] text-cream/80" strokeWidth={1.75} aria-hidden />
+          </span>
+        )}
+        <p id={id} className={cx('line-clamp-2 font-semibold text-cream', small ? 'text-label' : 'text-card')}>{heading}</p>
+        {body && <p className="text-small text-cream/68">{body}</p>}
+        {hint && <p className={cx('text-small text-amber', small && 'line-clamp-2')}>{hint}</p>}
         {(primary || secondary) && (
           <div className={cx('mt-1 flex w-full flex-col', small ? 'gap-1.5' : 'gap-2')}>
             {primary && <NoticeButton action={primary} small={small} main />}
@@ -60,8 +64,10 @@ function NoticeButton({ action, small, main }: { action: NoticeAction; small?: b
       onClick={action.onClick}
       aria-label={name}
       className={cx(
-        'min-h-11 w-full rounded-full px-3 py-2.5 text-sm font-semibold leading-tight',
-        main ? 'bg-cream text-ink active:bg-paper-2' : 'bg-white/10 text-cream ring-1 ring-inset ring-cream/40 active:bg-white/20',
+        'w-full rounded-full px-4 font-semibold leading-tight transition-[transform,background-color] duration-150 active:scale-[0.97]',
+        small ? 'min-h-11 py-2.5 text-label' : 'min-h-12 py-3 text-[15px]',
+        // the one action is cream (onDark); the other is outlined (outlineDark). Coral means the shutter.
+        main ? 'bg-cream text-ink active:bg-paper-2' : 'text-cream ring-1 ring-inset ring-white/24 active:bg-white/8',
       )}
     >
       {label}

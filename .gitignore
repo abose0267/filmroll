@@ -21,3 +21,5 @@ e2e-screens
 # server-only config (e.g. ADMIN_EMAILS) — never commit real values
 functions/.env.*
 !functions/.env.demo-filmroll
+tour-screens
+layout-screens

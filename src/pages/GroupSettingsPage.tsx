@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Crown, LogOut, MoreHorizontal, Shield } from 'lucide-react';
+import { Crown, LogOut, MoreHorizontal, Shield, UserPlus } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useGroup, useMembers, useMyMembership, useRoll } from '@/hooks/useData';
 import { GroupEncryption } from '@/components/Encryption';
@@ -13,12 +13,13 @@ import { endOfMonthEvening } from '@shared/time';
 import { developsOnDate } from '@shared/rolls';
 import type { AutoRollSettings, GroupTheme, MemberDoc, PresetId } from '@shared/types';
 import { ThemePicker } from './NewGroupPage';
+import { InviteSheet } from './GroupPage';
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, flush }: { title: string; children: React.ReactNode; flush?: boolean }) {
   return (
-    <section className="space-y-2">
-      <h2 className="px-1 font-mono text-[11px] uppercase tracking-[0.2em] text-ink-faint">{title}</h2>
-      <div className="rounded-3xl bg-cream px-4 py-2 shadow-soft">{children}</div>
+    <section>
+      <h2 className="mb-2 px-1 text-eyebrow uppercase text-ink-faint">{title}</h2>
+      <div className={cx('overflow-hidden rounded-[14px] bg-cream ring-1 ring-line', !flush && 'px-4 py-1')}>{children}</div>
     </section>
   );
 }
@@ -38,6 +39,7 @@ export default function GroupSettingsPage() {
   const [rollName, setRollName] = useState<string | null>(null);
   const [rollDate, setRollDate] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
 
   if (loading || !group || !me) return <FullScreenLoader />;
   const isAdmin = me.role === 'owner' || me.role === 'admin';
@@ -58,8 +60,8 @@ export default function GroupSettingsPage() {
 
   return (
     <div>
-      <PageHeader back={`/g/${group.id}`} title="Group settings" sub={group.name} />
-      <div className="space-y-6 px-4 pt-2">
+      <PageHeader back={`/g/${group.id}`} title="Settings" sub={group.name} />
+      <div className="space-y-6 px-5 pt-2">
         {isAdmin && (
           <Section title="Group">
             <div className="space-y-4 py-3">
@@ -69,8 +71,8 @@ export default function GroupSettingsPage() {
                   <Button disabled={name == null || name.trim() === group.name} loading={busy === 'name'} onClick={() => run('name', () => api.updateGroup({ groupId: group.id, name: name!.trim() }).then(() => setName(null)), 'Saved')}>Save</Button>
                 </div>
               </Field>
-              <div className="space-y-2">
-                <p className="text-sm font-semibold">Theme</p>
+              <div>
+                <p className="mb-2 text-label">Color</p>
                 <ThemePicker value={group.theme} onChange={(t: GroupTheme) => run('theme', () => api.updateGroup({ groupId: group.id, theme: t }))} />
               </div>
             </div>
@@ -125,26 +127,32 @@ export default function GroupSettingsPage() {
                   Cancel this roll (no shots yet)
                 </Button>
               )}
-              <p className="text-xs text-ink-soft">Exposure count and film type can’t change once a roll has started.</p>
+              <p className="text-caption text-ink-soft">Exposure count and film type can’t change once a roll has started.</p>
             </div>
           </Section>
         )}
 
-        <Section title={`Members · ${members.length}`}>
+        <Section title={`Members · ${members.length}`} flush>
           <ul className="divide-y divide-line">
+            <li>
+              <button type="button" onClick={() => setInviting(true)} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left text-label text-terra active:bg-paper-2">
+                <span className="grid size-9 place-items-center rounded-full bg-paper-2"><UserPlus className="size-5" strokeWidth={1.75} aria-hidden /></span>
+                Invite friends
+              </button>
+            </li>
             {members.map((m) => (
-              <li key={m.uid} className="flex items-center gap-3 py-3">
-                <Avatar name={m.displayName} url={m.photoURL} size={40} />
+              <li key={m.uid} className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+                <Avatar name={m.displayName} url={m.photoURL} size={36} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{m.displayName}{m.uid === user?.uid && ' (you)'}</p>
-                  <p className="flex items-center gap-1 text-xs text-ink-soft">
-                    {m.role === 'owner' && <><Crown className="size-3" /> Owner</>}
-                    {m.role === 'admin' && <><Shield className="size-3" /> Admin</>}
+                  <p className="break-words text-card">{m.displayName}{m.uid === user?.uid && ' (you)'}</p>
+                  <p className="flex items-center gap-1 text-small text-ink-soft">
+                    {m.role === 'owner' && <><Crown className="size-3.5" aria-hidden /> Owner</>}
+                    {m.role === 'admin' && <><Shield className="size-3.5" aria-hidden /> Admin</>}
                     {m.role === 'member' && `Joined ${formatDate(m.joinedAt)}`}
                   </p>
                 </div>
                 {isAdmin && m.uid !== user?.uid && m.role !== 'owner' && (isOwner || m.role === 'member') && (
-                  <IconButton label={`Manage ${m.displayName}`} onClick={() => setTarget(m)}><MoreHorizontal className="size-5" /></IconButton>
+                  <IconButton label={`Manage ${m.displayName}`} className="-mr-2" onClick={() => setTarget(m)}><MoreHorizontal className="size-5" /></IconButton>
                 )}
               </li>
             ))}
@@ -155,8 +163,13 @@ export default function GroupSettingsPage() {
           <Toggle label="Mute this group" description="Stop in-app notifications from this group." checked={me.muted} onChange={(v) => run('mute', () => api.setGroupMute({ groupId: group.id, muted: v }))} />
         </Section>
 
-        <Button variant="ghost" className="w-full !text-[#B5443A]" icon={<LogOut className="size-5" />} onClick={() => setConfirmLeave(true)}>Leave group</Button>
+        <Section title="Danger zone" flush>
+          <button type="button" onClick={() => setConfirmLeave(true)} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left text-label text-danger active:bg-paper-2">
+            <LogOut className="size-5" strokeWidth={1.75} aria-hidden /> Leave group
+          </button>
+        </Section>
       </div>
+      <InviteSheet group={group} isAdmin={isAdmin} open={inviting} onClose={() => setInviting(false)} />
 
       <Sheet open={!!target} onClose={() => setTarget(null)} title={target?.displayName}>
         {target && (
@@ -169,14 +182,14 @@ export default function GroupSettingsPage() {
             <Button variant="danger" className="w-full" loading={busy === 'remove'} onClick={() => run('remove', () => api.removeMember({ groupId: group.id, uid: target.uid }).then(() => setTarget(null)), `${target.displayName} was removed`)}>
               Remove from group
             </Button>
-            <p className="pt-1 text-center text-xs text-ink-soft">Their photos stay in the group’s rolls.</p>
+            <p className="pt-1 text-center text-caption text-ink-soft">Their photos stay in the group’s rolls.</p>
           </div>
         )}
       </Sheet>
 
       <Sheet open={confirmLeave} onClose={() => setConfirmLeave(false)} title="Leave this group?">
         <div className="space-y-3 pb-4">
-          <p className="text-ink-soft">
+          <p className="text-small text-ink-soft">
             You’ll lose access to {group.name}’s albums. Photos you already added stay in the roll and will still be revealed to the group.
             {members.length === 1 && ' You’re the last member, so the group and its albums will be deleted.'}
           </p>
@@ -230,13 +243,13 @@ function MonthlyRoll({ groupId, auto, hasActive }: { groupId: string; auto?: Aut
                 role="radio"
                 aria-checked={preset === id}
                 onClick={() => { setPreset(id); void save(true, capacity, id); }}
-                className={cx('rounded-full px-3 py-1.5 text-sm font-semibold ring-1 transition', preset === id ? 'bg-ink text-cream ring-ink' : 'bg-paper ring-line')}
+                className={cx('relative h-9 rounded-full px-3.5 text-label ring-1 transition before:absolute before:inset-x-0 before:-inset-y-1 before:content-[""]', preset === id ? 'bg-ink text-cream ring-ink' : 'bg-cream ring-line active:bg-paper-2')}
               >
                 {PRESETS[id].name}
               </button>
             ))}
           </div>
-          <p className="text-xs text-ink-soft">Times follow {tz.replace(/_/g, ' ')}. Changes apply from the next monthly roll.</p>
+          <p className="text-caption text-ink-soft">Times follow {tz.replace(/_/g, ' ')}. Changes apply from the next monthly roll.</p>
         </div>
       )}
     </div>

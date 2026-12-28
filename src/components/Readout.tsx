@@ -105,17 +105,17 @@ export function Readout({ event, rest, pulse, className, style }: { event: Reado
     else if (current.scale > 0.75) setFit({ ...current, scale: Math.max(0.75, Math.floor(current.scale * (el.clientWidth / el.scrollWidth) * 100 - 1) / 100) });
   });
   const glyph = error ? (
-    <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+    <AlertCircle className="size-3 shrink-0" strokeWidth={2.25} aria-hidden />
   ) : event ? (
-    <span className="size-1.5 shrink-0 rounded-full bg-amber" />
+    <span className="size-2 shrink-0 rounded-full bg-amber" />
   ) : rest?.kind === 'offline' ? (
-    <WifiOff className="size-3.5 shrink-0 text-amber" aria-hidden />
+    <WifiOff className="size-3 shrink-0 text-amber" strokeWidth={2.25} aria-hidden />
   ) : rest?.kind === 'clock' ? (
-    <Clock3 className="size-3.5 shrink-0 text-amber" aria-hidden />
+    <Clock3 className="size-3 shrink-0 text-amber" strokeWidth={2.25} aria-hidden />
   ) : rest?.kind === 'uploading' ? (
-    <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-amber motion-reduce:animate-none" />
+    <span className="size-2 shrink-0 animate-pulse rounded-full bg-amber motion-reduce:animate-none" />
   ) : (
-    <span className="size-1.5 shrink-0 rounded-full ring-1 ring-amber" />
+    <span className="size-2 shrink-0 rounded-full ring-[1.5px] ring-inset ring-amber" />
   );
   return (
     <div
@@ -129,9 +129,10 @@ export function Readout({ event, rest, pulse, className, style }: { event: Reado
       data-readout
       className={cx(
         className?.includes('absolute') ? '' : 'relative',
-        'flex h-7 shrink-0 items-center overflow-hidden rounded-lg px-3 font-mono text-[0.75rem] leading-none tracking-[0.02em] whitespace-nowrap',
-        line ? 'bg-[#1a1816] shadow-[inset_0_1px_3px_rgba(0,0,0,0.6)] ring-1 ring-inset' : 'bg-transparent shadow-none ring-0',
-        error ? 'text-[#f2a08f] ring-[#f2a08f]/40' : event ? 'text-cream/85 ring-white/5' : rest?.kind === 'wind' || rest?.kind === 'coach' || rest?.kind === 'clock' ? 'text-amber ring-white/5' : 'text-cream/85 ring-white/5',
+        // the camera's printed LCD: DM Mono 12 on a flat dark strip, 28 px tall
+        'flex h-7 shrink-0 items-center overflow-hidden rounded-[8px] px-3 font-mono text-[0.75rem] leading-none tracking-[0.01em] whitespace-nowrap',
+        line ? 'bg-[#1F1C1A] ring-1 ring-inset' : 'bg-transparent ring-0',
+        error ? 'text-[#f2a08f] ring-[#f2a08f]/35' : rest && !event && (rest.kind === 'wind' || rest.kind === 'coach') ? 'text-amber ring-white/6' : 'text-cream/80 ring-white/6',
         className,
       )}
       style={style}

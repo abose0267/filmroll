@@ -34,18 +34,18 @@ export default function DevelopReveal({ roll, groupName, photos, onDone }: { rol
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-body px-6 text-center text-cream" role="dialog" aria-label="Your film is developed">
         <FilmCanister preset={roll.preset} title={roll.name} className="h-40" />
         <div>
-          <p className="font-mono text-xs uppercase tracking-[0.25em] text-amber">Your film is developed</p>
-          <h1 className="font-display text-3xl">{roll.name}</h1>
-          <p className="text-cream/70">{photos.length} memories from {groupName}</p>
+          <p className="text-eyebrow uppercase text-amber">Your film is developed</p>
+          <h1 className="mt-1 break-words font-display text-title">{roll.name}</h1>
+          <p className="mt-1 text-copy text-cream/68">{photos.length} memories from {groupName}</p>
         </div>
-        <Button size="lg" onClick={onDone}>Open the album</Button>
+        <Button size="lg" variant="onDark" onClick={onDone}>Open the album</Button>
       </div>
     );
   }
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-body text-cream" role="dialog" aria-label="Developing your film">
-      <button onClick={onDone} className="absolute right-4 top-0 z-10 mt-safe rounded-full bg-white/10 px-4 py-2 text-sm font-semibold active:bg-white/20" style={{ marginTop: 'max(var(--safe-top), 12px)' }}>
+      <button onClick={onDone} className="absolute right-4 top-0 z-10 mt-safe h-11 rounded-full bg-white/12 px-5 text-label text-cream active:bg-white/20" style={{ marginTop: 'max(var(--safe-top), 12px)' }}>
         Skip
       </button>
       {/* red safelight glow while developing */}
@@ -57,7 +57,7 @@ export default function DevelopReveal({ roll, groupName, photos, onDone }: { rol
               <motion.div animate={{ rotate: [0, -6, 6, 0] }} transition={{ duration: 1.2 }}>
                 <FilmCanister preset={roll.preset} title={roll.name} className="h-48" />
               </motion.div>
-              <p className="font-mono text-xs uppercase tracking-[0.3em] text-amber">{groupName}</p>
+              <p className="max-w-[300px] break-words text-eyebrow uppercase text-amber">{groupName}</p>
             </motion.div>
           )}
           {phase === 'developing' && (
@@ -71,8 +71,8 @@ export default function DevelopReveal({ roll, groupName, photos, onDone }: { rol
                   </div>
                 </FilmStrip>
               </motion.div>
-              <p className="font-display text-2xl">Developing…</p>
-              <p className="font-mono text-xs text-cream/60">{PRESETS[roll.preset].code} · {roll.exposuresUsed} exposures</p>
+              <p className="font-display text-hero">Developing…</p>
+              <p className="text-caption text-cream/68">{PRESETS[roll.preset].code} · {roll.exposuresUsed} exposures</p>
             </motion.div>
           )}
           {phase === 'contact' && (
@@ -84,7 +84,7 @@ export default function DevelopReveal({ roll, groupName, photos, onDone }: { rol
                       <PhotoImage photo={p} fit="contain" className="aspect-square !bg-[#141210]" eager />
                     </motion.div>
                   ))}
-                  {frames.length === 0 && <div className="col-span-3 py-10 text-center text-sm text-cream/60">An empty roll — nobody took a shot this time.</div>}
+                  {frames.length === 0 && <div className="col-span-3 py-10 text-center text-small text-cream/68">An empty roll — nobody took a shot this time.</div>}
                 </div>
                 <p className="mt-2 text-center font-mono text-[10px] text-ink-soft">{roll.name.toUpperCase()} · CONTACT SHEET</p>
               </div>

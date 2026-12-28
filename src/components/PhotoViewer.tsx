@@ -100,14 +100,14 @@ export default function PhotoViewer({ photos, index, onIndex, onClose, people, c
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black text-cream" role="dialog" aria-modal="true" aria-label={`Frame ${photo.frame} of ${photos.length}`}>
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0E0C0B] text-cream" role="dialog" aria-modal="true" aria-label={`Frame ${photo.frame} of ${photos.length}`}>
       <AnimatePresence>
         {chrome && (
-          <motion.div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 bg-gradient-to-b from-black/70 to-transparent px-2 pb-6 pt-safe" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <IconButton label="Close" onClick={onClose} className="text-cream active:bg-white/10"><X className="size-6" /></IconButton>
-            <p className="flex-1 text-center font-mono text-sm">{index + 1} / {photos.length}</p>
+          <motion.div className="absolute inset-x-0 top-0 z-10 flex min-h-[52px] items-center gap-1 bg-gradient-to-b from-black/40 to-transparent px-2 pb-4 pt-safe" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <IconButton label="Close" onClick={onClose} className="text-cream active:bg-white/10"><X className="size-[22px]" strokeWidth={1.75} /></IconButton>
+            <p className="flex-1 text-center font-mono text-[13px] tabular-nums">{index + 1} / {photos.length}</p>
             <IconButton label={fav ? 'Remove from favorites' : 'Add to favorites'} onClick={toggleFav} className="text-cream active:bg-white/10" aria-pressed={fav}>
-              <Bookmark className={cx('size-6', fav && 'fill-amber text-amber')} />
+              <Bookmark className={cx('size-[22px]', fav && 'fill-amber text-amber')} strokeWidth={1.75} />
             </IconButton>
             <IconButton label="Download original" className="text-cream active:bg-white/10" disabled={busy === 'dl'} onClick={async () => {
               setBusy('dl');
@@ -119,9 +119,9 @@ export default function PhotoViewer({ photos, index, onIndex, onClose, people, c
                 setBusy(null);
               }
             }}>
-              <Download className="size-6" />
+              <Download className="size-[22px]" strokeWidth={1.75} />
             </IconButton>
-            {'share' in navigator && <IconButton label="Share outside the group" onClick={() => setConfirmShare(true)} className="text-cream active:bg-white/10"><Share2 className="size-6" /></IconButton>}
+            {'share' in navigator && <IconButton label="Share outside the group" onClick={() => setConfirmShare(true)} className="text-cream active:bg-white/10"><Share2 className="size-[22px]" strokeWidth={1.75} /></IconButton>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -159,26 +159,26 @@ export default function PhotoViewer({ photos, index, onIndex, onClose, people, c
         <button className="absolute inset-y-0 right-0 hidden w-16 items-center justify-center md:flex" onClick={(e) => { e.stopPropagation(); go(1); }} aria-label="Next photo" disabled={index === photos.length - 1}><ChevronRight className="size-8 opacity-70" /></button>
       </div>
 
-      <div className="space-y-3 bg-gradient-to-t from-black via-black/90 to-transparent px-4 pb-safe pt-3">
+      <div className="space-y-3 bg-gradient-to-t from-[#0E0C0B] via-[#0E0C0B]/90 to-transparent px-4 pb-safe pt-4">
         <div className="flex items-start gap-3">
           <Avatar name={author.name} url={author.photoURL} size={38} />
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">{author.name}</p>
-            <p className="text-xs text-cream/60">
+            <p className="text-card">{author.name}</p>
+            <p className="text-caption text-cream/68">
               {formatDateTime(photo.capturedAt)}
               {photo.location && <> · <MapPin className="inline size-3" /> {photo.location}</>}
               {' · '}{PRESETS[photo.preset].name}
             </p>
-            {photo.caption && <p className="mt-1.5 whitespace-pre-line text-[15px] leading-snug">{photo.caption}</p>}
+            {photo.caption && <p className="mt-1.5 whitespace-pre-line text-copy">{photo.caption}</p>}
           </div>
         </div>
         <div className="flex items-center gap-1.5">
           {REACTIONS.map((e) => (
-            <button key={e} onClick={() => react(e)} aria-pressed={mine?.emoji === e} aria-label={`React ${e}`} className={cx('flex h-10 items-center gap-1 rounded-full px-3 text-lg transition active:scale-90', mine?.emoji === e ? 'bg-cream/25 ring-1 ring-cream/50' : 'bg-white/10')}>
-              {e}{counts[e] ? <span className="font-mono text-xs">{counts[e]}</span> : null}
+            <button key={e} onClick={() => react(e)} aria-pressed={mine?.emoji === e} aria-label={`React ${e}`} className={cx('flex h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-lg transition active:scale-90', mine?.emoji === e ? 'bg-cream/25 ring-1 ring-cream/50' : 'bg-white/10')}>
+              {e}{counts[e] ? <span className="text-caption tabular-nums">{counts[e]}</span> : null}
             </button>
           ))}
-          <button onClick={() => setShowComments(true)} aria-label={thread.length ? `Comments, ${thread.length}` : 'Comments'} className="ml-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-semibold">
+          <button onClick={() => setShowComments(true)} aria-label={thread.length ? `Comments, ${thread.length}` : 'Comments'} className="ml-auto flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-white/10 px-3 text-label">
             <MessageCircle className="size-5" aria-hidden /> {thread.length || ''}
           </button>
         </div>
@@ -188,7 +188,7 @@ export default function PhotoViewer({ photos, index, onIndex, onClose, people, c
 
       <Sheet open={confirmShare} onClose={() => setConfirmShare(false)} title="Share outside the group?">
         <div className="space-y-3 pb-4">
-          <p className="text-ink-soft">This sends a copy of this one photo to another app. Your album stays private — nothing else is shared.</p>
+          <p className="text-small text-ink-soft">This sends a copy of this one photo to another app. Your album stays private — nothing else is shared.</p>
           <Button className="w-full" loading={busy === 'share'} onClick={async () => {
             setBusy('share');
             try {
@@ -235,25 +235,25 @@ function CommentsSheet({ open, onClose, photo, thread, people, me }: { open: boo
     <Sheet open={open} onClose={onClose} title={`Frame ${photo.frame}`} tall>
       <div className="flex h-full flex-col">
         <ul className="flex-1 space-y-4 pb-4">
-          {thread.length === 0 && <li className="py-8 text-center text-sm text-ink-soft">No comments yet. Say something nice.</li>}
+          {thread.length === 0 && <li className="py-8 text-center text-small text-ink-soft">No comments yet. Say something nice.</li>}
           {thread.map((c) => (
             <li key={c.id} className="flex gap-3">
               <Avatar name={c.displayName} url={people[c.uid]?.photoURL ?? c.photoURL} size={34} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm"><span className="font-semibold">{c.displayName}</span> <span className="text-ink-faint">{relativeTime(c.createdAt)}</span></p>
-                <p className="whitespace-pre-line text-[15px]">{c.text}</p>
+                <p className="text-small"><span className="font-semibold">{c.displayName}</span> <span className="text-caption text-ink-faint">{relativeTime(c.createdAt)}</span></p>
+                <p className="whitespace-pre-line break-words text-copy">{c.text}</p>
               </div>
               {(c.uid === user?.uid || isAdmin) && (
-                <IconButton label="Delete comment" className="size-9 text-ink-faint" onClick={() => deleteDoc(doc(db, 'groups', photo.groupId, 'rolls', photo.rollId, 'comments', c.id)).catch((e) => toast(errorMessage(e), 'error'))}>
+                <IconButton label="Delete comment" className="-mr-2 text-ink-faint" onClick={() => deleteDoc(doc(db, 'groups', photo.groupId, 'rolls', photo.rollId, 'comments', c.id)).catch((e) => toast(errorMessage(e), 'error'))}>
                   <Trash2 className="size-4" />
                 </IconButton>
               )}
             </li>
           ))}
         </ul>
-        <form onSubmit={send} className="sticky bottom-0 flex gap-2 bg-cream py-3">
+        <form onSubmit={send} className="sticky bottom-0 flex items-center gap-2 border-t border-line bg-cream py-3">
           <TextInput value={text} onChange={(e) => setText(e.target.value.slice(0, LIMITS.comment))} placeholder="Add a comment…" aria-label="Comment" />
-          <Button type="submit" loading={sending} disabled={!text.trim()}>Send</Button>
+          <Button type="submit" size="sm" className="shrink-0" loading={sending} disabled={!text.trim()}>Send</Button>
         </form>
       </div>
     </Sheet>
