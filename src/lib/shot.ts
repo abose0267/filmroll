@@ -9,7 +9,8 @@ import { storage } from './firebase';
 import { api, errorCode, errorMessage } from './api';
 import { processPhoto, type ProcessedPhoto } from './image';
 import { randomRequestId } from './format';
-import { PAGE_ID, enqueue, getQueued, isNetworkError, isQuotaError, isRetryable, removeQueued, shotLock, updateQueued, type QueuedShot } from './queue';
+import { PAGE_ID, enqueue, getQueued, isNetworkError, isQuotaError, isRetryable, removeQueued, updateQueued, type QueuedShot } from './queue';
+import { dropRaw, holdShotLock } from './rawShot';
 import { sealBlob, sealNote, senderKey } from './e2ee';
 import { SEALED_CONTENT_TYPE } from '@shared/sealed';
 import { MAX_PENDING_PER_USER } from '@shared/constants';
@@ -80,6 +81,10 @@ interface Options {
   queued?: boolean;
   /** The group uses end-to-end encryption: seal the photo and note on the phone. */
   encrypt?: boolean;
+  /** The shot's Web Lock, taken at the shutter press (see rawShot.ts). */
+  lock?: Promise<() => void>;
+  /** The raw frame being kept on the phone since the press; dropped once the processed shot is safe. */
+  raw?: Promise<unknown>;
   onChange: (s: ShotSnapshot) => void;
 }
 
@@ -90,6 +95,7 @@ export class Shot {
   /** The shot's key in the on-device queue (its journal entry, then its waiting entry). Never changes. */
   private journalId: string;
   private journaled = false;
+  private lockP: Promise<() => void> | null = null;
   private unlock: (() => void) | null = null;
   private processing: Promise<void> | null = null;
   private journaling: Promise<void> | null = null;
@@ -108,6 +114,7 @@ export class Shot {
     if (o.processed) this.processed = o.processed;
     if (o.requestId) this.requestId = o.requestId;
     this.journalId = this.requestId;
+    this.lockP = o.lock ?? null;
   }
 
   get snapshot() {
@@ -236,24 +243,33 @@ export class Shot {
   private async journal() {
     if (!this.processed || this.isStopped()) return;
     try {
-      if (!this.unlock && navigator.locks) {
-        await new Promise<void>((held) => {
-          navigator.locks
-            .request(shotLock(this.journalId), () => new Promise<void>((release) => {
-              this.unlock = release;
-              held();
-            }))
-            .catch(() => held());
-        });
-      }
+      await this.holdLock();
       if (this.isStopped()) return this.release_lock();
       await updateQueued({ ...this.record(), owner: PAGE_ID });
       this.journaled = true;
       // undone (or saved) while the write was in flight
       if (this.isCancelled() || this.snap.state === 'saved') await this.forget();
+      else await this.dropRawFrame(); // the processed shot keeps it from here on
     } catch {
-      /* no room to journal: the shot still saves online */
+      /* no room to journal: the shot still saves online (and the raw frame stays as its journal) */
     }
+  }
+
+  private async holdLock() {
+    if (this.unlock) return;
+    const p = (this.lockP ??= holdShotLock(this.journalId));
+    const unlock = await p;
+    if (this.lockP !== p) return unlock(); // released while it was being taken
+    this.unlock = unlock;
+  }
+
+  /** The frame kept at the press isn't needed once the processed shot is safe (or gone). */
+  private async dropRawFrame() {
+    if (!this.o.raw) return;
+    const raw = this.o.raw;
+    this.o.raw = undefined;
+    await raw.catch(() => undefined);
+    await dropRaw(this.journalId);
   }
 
   private record(): QueuedShot {
@@ -265,14 +281,18 @@ export class Shot {
 
   /** The shot no longer needs its journal entry (saved, undone or lost). */
   private async forget() {
+    await this.dropRawFrame();
     this.release_lock();
     if (!this.journaled) return;
     this.journaled = false;
     await removeQueued(this.journalId).catch(() => undefined);
   }
   private release_lock() {
+    const p = this.lockP;
+    this.lockP = null;
     this.unlock?.();
     this.unlock = null;
+    void p?.then((u) => u());
   }
 
   /** Before the page goes away: put the latest note in the journal (best effort). */
@@ -430,6 +450,7 @@ export class Shot {
       return;
     }
     this.journaled = false;
+    await this.dropRawFrame();
     this.release_lock();
     this.processed = null;
     this.set({ state: 'queued', error: null });

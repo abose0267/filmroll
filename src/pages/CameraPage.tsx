@@ -15,6 +15,7 @@ import { decode } from '@/lib/image';
 import { warmFilm } from '@/lib/film';
 import { Shot, type ShotSnapshot } from '@/lib/shot';
 import { useQueue } from '@/lib/queue';
+import { canvasBlob, dropRaw, holdShotLock, keepRaw, warmRaw } from '@/lib/rawShot';
 import { WindWheel } from '@/components/WindWheel';
 import { cropToAspect, rotatedSize, rotationFor, useDeviceTilt, useViewportLandscape } from '@/lib/orientation';
 import { playShutter, vibrate } from '@/lib/sound';
@@ -207,6 +208,41 @@ const FLIP = {
   exit: (d: number) => ({ y: d > 0 ? '-100%' : '100%' }),
 };
 
+/** The shot's identity from the press on: its request id, Web Lock, kept raw frame and grain seed. */
+interface Journal {
+  requestId: string;
+  lock: Promise<() => void>;
+  raw: Promise<unknown>;
+  seed: number;
+}
+interface Pressing {
+  requestId: string;
+  lock: Promise<() => void>;
+  seed: number;
+  at: number;
+  canvas: HTMLCanvasElement | null;
+  /** The frame's write to the phone, once it has been started. */
+  raw: Promise<unknown> | null;
+  capture: () => HTMLCanvasElement | null;
+}
+
+/** Draws what the viewfinder shows (cropped to its aspect, turned upright, mirrored for selfies). */
+function drawFrame(v: HTMLVideoElement, aspect: number, deg: number, mirror: boolean): HTMLCanvasElement | null {
+  if (!v.videoWidth) return null;
+  const crop = cropToAspect(v.videoWidth, v.videoHeight, aspect);
+  const size = rotatedSize(crop.sw, crop.sh, deg);
+  const c = document.createElement('canvas');
+  c.width = size.width;
+  c.height = size.height;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((deg * Math.PI) / 180);
+  if (mirror) ctx.scale(-1, 1); // match the mirrored selfie preview
+  ctx.drawImage(v, crop.sx, crop.sy, crop.sw, crop.sh, -crop.sw / 2, -crop.sh / 2, crop.sw, crop.sh);
+  return c;
+}
+
 const exposuresLeft = (n: number) => `${n} ${n === 1 ? 'exposure' : 'exposures'} left`;
 
 /** The exposure counter. It ticks down the moment the shutter fires with a short mechanical flip, and back up on Undo. */
@@ -341,6 +377,15 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
 
   // The shot in flight (shutter → undo window → saved) and its optional note.
   const shot = useRef<Shot | null>(null);
+  // the shot between the shutter press and its frame being kept on the phone
+  const pressing = useRef(new Set<Pressing>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [snap, setSnap] = useState<ShotSnapshot | null>(null);
   const [held, setHeld] = useState<Claim | null>(null);
   const [frameShape, setFrameShape] = useState<'portrait' | 'landscape'>('portrait');
@@ -489,6 +534,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   useEffect(() => stopStream, [stopStream]);
   // load the film worker now, so a shot taken offline later can still be developed on the phone
   useEffect(warmFilm, []);
+  // and open the shutter's journal, so the first press doesn't wait for it
+  useEffect(warmRaw, []);
 
   /**
    * Save whatever is in flight (leaving the screen, backgrounding, closing the tab). Leaving isn't
@@ -509,20 +556,26 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     let later: ReturnType<typeof setTimeout> | undefined;
     const onVis = () => {
       if (document.hidden) {
+        keepPressedRef.current();
         stopStream();
         shot.current?.persistNote();
         later = setTimeout(flush, 0);
       } else if (stage === 'camera' && asked && rollOpen) void startStream(facing);
     };
     const onHide = () => {
+      keepPressedRef.current();
       stopStream();
       shot.current?.persistNote();
     };
+    // a reload asks beforeunload first, which comes earliest: the frame is kept from there
+    const onLeave = () => keepPressedRef.current();
     document.addEventListener('visibilitychange', onVis);
     addEventListener('pagehide', onHide);
+    addEventListener('beforeunload', onLeave);
     return () => {
       document.removeEventListener('visibilitychange', onVis);
       removeEventListener('pagehide', onHide);
+      removeEventListener('beforeunload', onLeave);
       clearTimeout(later);
     };
   }, [stage, facing, startStream, stopStream, flush, asked, rollOpen]);
@@ -579,7 +632,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
   }, [stage]);
 
   /** The shutter is final: everything after this runs in the background. `pre` is the claim taken at the press. */
-  function begin(b: ImageBitmap, at: number, pre?: number) {
+  function begin(b: ImageBitmap, at: number, j: Journal, pre?: number) {
     clear(); // a new shot: the last one's message is old news
     if (windOn && woundState) bumpCount(KEYS.winds);
     setWound(false);
@@ -591,7 +644,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setOfflineShot(offline);
     const id = pre ?? Date.now() + Math.random();
     const s: Shot = new Shot({
-      uid: user!.uid, groupId: roll.groupId, rollId: roll.id, preset: roll.preset, dateStamp: roll.dateStamp, seed: seedFrom(randomRequestId()), capturedAt: at, source: b, offline, encrypt: !!group.settings.e2ee,
+      uid: user!.uid, groupId: roll.groupId, rollId: roll.id, preset: roll.preset, dateStamp: roll.dateStamp, seed: j.seed, capturedAt: at, source: b, offline, encrypt: !!group.settings.e2ee,
+      requestId: j.requestId, lock: j.lock, raw: j.raw,
       // after Done the shot saves in the background; only the one on screen updates the note screen
       onChange: (x) => {
         if (shot.current !== s) return;
@@ -604,6 +658,8 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     setSnap(s.snapshot);
     setHeld({ id });
     void s.start();
+    // the camera closed between the press and now (a tab tapped at once): leaving isn't undoing
+    if (!mounted.current) return void s.commitOrKeep().catch(() => undefined);
     setUndoUntil(Date.now() + UNDO_SECONDS * 1000);
     setUndoLeft(UNDO_SECONDS);
     setStage('note');
@@ -657,31 +713,56 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     // the counter flips at the press: claim the exposure and let that paint before the capture's heavy work
     const pre = Date.now() + Math.random();
     setHeld({ id: pre });
+    // From here the shot exists. If the page dies before its frame is on the phone, the unload
+    // handlers capture and keep it at once (keepPressed).
+    const requestId = randomRequestId();
+    const shape = viewportLandscape ? 4 / 3 : 3 / 4;
+    const deg = rotationFor(sideways);
+    const mirror = facing === 'user';
+    const p: Pressing = { requestId, lock: holdShotLock(requestId), seed: seedFrom(randomRequestId()), at: Date.now(), canvas: null, raw: null, capture: () => drawFrame(v, shape, deg, mirror) };
+    pressing.current.add(p);
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     if (flash && facing === 'user') {
       setScreenFlash(true);
       await new Promise((r) => setTimeout(r, 180));
     }
     if (flash && torchSupported && track) await track.applyConstraints({ advanced: [{ torch: true } as MediaTrackConstraintSet] }).catch(() => undefined);
-    // Capture exactly what the viewfinder shows (3:4, or 4:3 in a landscape UI),
-    // then turn sideways shots upright.
-    const crop = cropToAspect(v.videoWidth, v.videoHeight, viewportLandscape ? 4 / 3 : 3 / 4);
-    const deg = rotationFor(sideways);
-    const size = rotatedSize(crop.sw, crop.sh, deg);
-    const c = document.createElement('canvas');
-    c.width = size.width;
-    c.height = size.height;
-    const ctx = c.getContext('2d')!;
-    ctx.translate(c.width / 2, c.height / 2);
-    ctx.rotate((deg * Math.PI) / 180);
-    if (facing === 'user') ctx.scale(-1, 1); // match the mirrored selfie preview
-    ctx.drawImage(v, crop.sx, crop.sy, crop.sw, crop.sh, -crop.sw / 2, -crop.sh / 2, crop.sw, crop.sh);
+    // Capture exactly what the viewfinder shows (3:4, or 4:3 in a landscape UI), turned upright.
+    if (!p.canvas) {
+      p.canvas = p.capture();
+      p.at = Date.now();
+    }
+    const c = p.canvas;
+    if (!c) {
+      pressing.current.delete(p);
+      void p.lock.then((u) => u());
+      return void setHeld(null);
+    }
     if (flash && torchSupported && track) await track.applyConstraints({ advanced: [{ torch: false } as MediaTrackConstraintSet] }).catch(() => undefined);
     setScreenFlash(false);
     setBlink(true);
     setTimeout(() => setBlink(false), reduce ? 0 : 220);
-    begin(await createImageBitmap(c), Date.now(), pre);
+    // The frame's JPEG is made while the shot carries on; until its write starts, the unload
+    // handlers keep the pixels instead.
+    const written = canvasBlob(c).then((b) => {
+      if (!p.raw && b) p.raw = keepRaw(rawOf(p, b));
+      pressing.current.delete(p);
+      return p.raw;
+    });
+    begin(await createImageBitmap(c), p.at, { requestId, lock: p.lock, raw: written, seed: p.seed }, pre);
   }
+
+  /** The page is going away between the press and the frame's write: capture and keep it now, synchronously. */
+  const keepPressedRef = useRef(() => {});
+  keepPressedRef.current = () => {
+    for (const p of pressing.current) {
+      if (p.raw) continue;
+      const c = (p.canvas ??= p.capture());
+      const img = c?.getContext('2d')?.getImageData(0, 0, c.width, c.height);
+      if (img) p.raw = keepRaw(rawOf(p, img));
+    }
+  };
+  const rawOf = (p: Pressing, frame: Blob | ImageData) => ({ id: p.requestId, uid: user!.uid, groupId: roll.groupId, rollId: roll.id, preset: roll.preset, dateStamp: roll.dateStamp, seed: p.seed, capturedAt: p.at, encrypt: !!group.settings.e2ee, frame });
 
   /** Phone-camera fallback (when the in-app camera can't open). Only brand-new shots are accepted. */
   async function fromPhoneCamera(f: File | undefined) {
@@ -692,9 +773,14 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
       return say('Only photos taken just now, please.', 'error', 'FilmRoll only takes photos shot just now, no old ones from your library.');
     }
     if (remaining <= 0 || !rollOpen) return say('No exposures left on this roll.');
+    const id = randomRequestId();
+    const p: Pressing = { requestId: id, lock: holdShotLock(id), seed: seedFrom(randomRequestId()), at: Date.now(), canvas: null, raw: null, capture: () => null };
+    p.raw = keepRaw(rawOf(p, f));
     try {
-      begin(await decode(f), Date.now());
+      begin(await decode(f), p.at, { requestId: id, lock: p.lock, raw: p.raw, seed: p.seed });
     } catch (e) {
+      void p.lock.then((u) => u());
+      void p.raw.then(() => dropRaw(id));
       say('Couldn’t read that photo. Try again.', 'error', errorMessage(e));
     }
   }

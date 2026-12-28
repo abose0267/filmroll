@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui';
 import { Shot } from './shot';
 import { QUEUE_EVENT, listQueued, orphaned, removeQueued, updateQueued } from './queue';
 import { listenForeground } from './push';
+import { recoverRaw } from './rawShot';
 
 let running = false;
 
@@ -61,8 +62,9 @@ export function QueueSync() {
     if (!user) return;
     let again: ReturnType<typeof setTimeout> | undefined;
     let tries = 0;
+    // a frame whose page died right after the shutter is developed and queued first (offline too)
     const run = (): Promise<void> =>
-      syncQueue(user.uid).then(({ saved, lost, left }) => {
+      recoverRaw(user.uid).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, lost, left }) => {
         // still waiting with a signal (the server was busy): try again soon, not on the next tick
         clearTimeout(again);
         tries = left ? tries + 1 : 0;
