@@ -53,6 +53,8 @@ export function developLine(roll: RollLike, now: number, left?: number, locale?:
   if (roll.status === 'developing') return 'Developing now';
   if (roll.status !== 'active') return '';
   const togo = Math.max(0, left ?? roll.capacity - roll.exposuresUsed);
+  // the shot that fills a "when full" roll sets it developing: say the moment, not "0 to go"
+  if (togo === 0 && roll.capacity && (roll.developMode === 'full' || roll.developMode === 'either' || roll.developAt == null)) return 'Developing now';
   const full = `Develops when full · ${togo} to go`;
   if (roll.developMode === 'full') return full;
   if (roll.developAt == null) return roll.capacity ? full : '';

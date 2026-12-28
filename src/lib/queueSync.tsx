@@ -8,7 +8,7 @@ import { useToast } from '@/components/ui';
 import { Shot } from './shot';
 import { QUEUE_EVENT, listQueued, orphaned, removeQueued, updateQueued } from './queue';
 import { listenForeground } from './push';
-import { clearUndone, dropRaw, isUndone, recoverRaw, undoneShots } from './rawShot';
+import { clearNote, clearUndone, dropRaw, isUndone, keptNote, recoverRaw, undoneShots } from './rawShot';
 import { api } from './api';
 
 let running = false;
@@ -38,8 +38,8 @@ export async function settleUndone(): Promise<void> {
   }
 }
 
-export async function syncQueue(uid: string): Promise<{ saved: number; lost: number; left: number }> {
-  const out = { saved: 0, lost: 0, left: 0 };
+export async function syncQueue(uid: string): Promise<{ saved: number; savedOffline: number; lost: number; left: number }> {
+  const out = { saved: 0, savedOffline: 0, lost: 0, left: 0 };
   if (running || !navigator.onLine) return out;
   running = true;
   try {
@@ -48,29 +48,40 @@ export async function syncQueue(uid: string): Promise<{ saved: number; lost: num
       // undone just before its page went (the delete didn't land): it never uploads
       if (isUndone(q.id)) {
         await removeQueued(q.id);
+        clearNote(q.id);
         continue;
       }
       const s = new Shot({
         uid, groupId: q.groupId, rollId: q.rollId, preset: q.preset, dateStamp: false, capturedAt: q.capturedAt,
         processed: q.photo, requestId: q.requestId, queued: true, encrypt: q.encrypt ?? (await groupEncrypts(q.groupId)), onChange: () => undefined,
       });
-      s.setNote(q.caption, q.location);
+      // a journal entry whose page died: the note as last typed there may be newer than the entry's
+      const typed = q.owner ? keptNote(q.id) : null;
+      const note = { caption: typed?.caption ?? q.caption, location: typed?.location ?? q.location };
+      s.setNote(note.caption, note.location);
       await s.start();
       await s.commit();
       s.dispose();
       const snap = s.snapshot;
       if (snap.state === 'saved' || /already added/i.test(snap.error ?? '')) {
         await removeQueued(q.id);
-        out.saved++;
+        clearNote(q.id);
+        // only the tab that added it says so (another tab racing for the same shot hears "already added");
+        // and "offline" only for a shot that really waited for a signal
+        if (snap.state === 'saved') {
+          if (q.offline) out.savedOffline++;
+          else out.saved++;
+        }
       } else if (s.networkFailure || (!snap.lost && s.retryable)) {
         // still offline-ish, or the server is having a moment: try again later
         const { owner: _owner, ...rest } = q;
-        await updateQueued({ ...rest, attempts: q.attempts + 1 });
+        await updateQueued({ ...rest, ...note, attempts: q.attempts + 1 });
         out.left++;
         break;
       } else {
         // the roll filled up or developed meanwhile, or the shot is too old: it can't go anywhere
         await removeQueued(q.id);
+        clearNote(q.id);
         out.lost++;
       }
     }
@@ -89,12 +100,13 @@ export function QueueSync() {
     let tries = 0;
     // a frame whose page died right after the shutter is developed and queued first (offline too)
     const run = (): Promise<void> =>
-      settleUndone().catch(() => undefined).then(() => recoverRaw(user.uid)).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, lost, left }) => {
+      settleUndone().catch(() => undefined).then(() => recoverRaw(user.uid)).catch(() => 0).then(() => syncQueue(user.uid)).then(({ saved, savedOffline, lost, left }) => {
         // still waiting with a signal (the server was busy): try again soon, not on the next tick
         clearTimeout(again);
         tries = left ? tries + 1 : 0;
         if (left && navigator.onLine) again = setTimeout(run, Math.min(60_000, 5000 * 2 ** (tries - 1)));
-        if (saved) toast(saved === 1 ? 'Your offline shot is on the roll now.' : `${saved} offline shots are on the roll now.`);
+        if (savedOffline) toast(savedOffline === 1 ? 'Your offline shot is on the roll now.' : `${savedOffline} offline shots are on the roll now.`);
+        if (saved) toast(saved === 1 ? 'Your shot is on the roll now.' : `${saved} shots are on the roll now.`);
         if (lost) toast(lost === 1 ? 'A shot taken offline couldn’t be added — the roll had already filled up or developed.' : `${lost} offline shots couldn’t be added — their roll had filled up or developed.`, 'error');
       });
     run();

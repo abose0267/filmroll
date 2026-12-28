@@ -29,6 +29,8 @@ export interface QueuedShot {
    * Older versions ignore the field and simply upload it.
    */
   owner?: string;
+  /** Kept because there was no signal (not a server hiccup or a page that went): says "offline" when it lands. */
+  offline?: boolean;
 }
 
 /** This page load. Journal records it owns are the camera's own business, not "waiting" shots. */

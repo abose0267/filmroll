@@ -11,6 +11,12 @@ describe('developLine', () => {
     expect(developLine({ ...base, developMode: 'full', developAt: null }, now, undefined, 'en-US')).toBe('Develops when full · 7 to go');
     expect(developLine({ ...base, developMode: 'full', developAt: null }, now, 6, 'en-US')).toBe('Develops when full · 6 to go');
   });
+  it('the shot that fills the roll reads as the moment, not "0 to go"', () => {
+    expect(developLine({ ...base, developMode: 'full', developAt: null }, now, 0, 'en-US')).toBe('Developing now');
+    expect(developLine({ ...base, developMode: 'either', developAt: at(3, 20) }, now, 0, 'en-US')).toBe('Developing now');
+    // a date roll still develops on its date
+    expect(developLine({ ...base, developMode: 'date', developAt: at(3, 20) }, now, 0, 'en-US')).toBe('Develops Fri 8 PM · in 3 days');
+  });
   it('date rolls more than two days out show the weekday and the days', () => {
     expect(developLine({ ...base, developMode: 'date', developAt: at(3, 20) }, now, undefined, 'en-US')).toBe('Develops Fri 8 PM · in 3 days');
   });

@@ -11,6 +11,7 @@ const SHORT: Record<string, string> = {
   'No signal. Kept on this phone for now.': 'No signal. Kept on this phone.',
   'Kept on this phone. Uploading soon.': 'Kept on phone. Uploading soon.',
   'Your offline shot is on the roll now.': 'Offline shot is on the roll.',
+  'Your shot is on the roll now.': 'Your shot is on the roll.',
   'Shot discarded, the exposure is back.': 'Discarded. The exposure is back.',
   'A shot didn’t save. Check your signal.': 'Shot didn’t save. Check signal.',
   'Someone took the last frame first.': 'Someone got the last frame.',
@@ -22,6 +23,7 @@ const PATTERNS: [RegExp, string][] = [
   [/^Offline · (\d+) waiting on this phone$/, 'Offline · $1 waiting on phone'],
   [/^You’re in\. (\d+) (shots?) left on this roll\.$/, 'You’re in. $1 $2 left.'],
   [/^(\d+) offline shots are on the roll now\.$/, '$1 offline shots on the roll.'],
+  [/^(\d+) shots are on the roll now\.$/, '$1 shots on the roll.'],
   [/^(Develops .+) · in \d+ days$/, '$1'],
   [/^Uploading (\d+) waiting (shots?)…$/, 'Uploading $1 $2…'],
 ];
@@ -43,6 +45,7 @@ const TINY: Record<string, string> = {
   'No signal. Kept on this phone for now.': 'No signal · kept here',
   'Kept on this phone. Uploading soon.': 'Kept · uploading soon',
   'Your offline shot is on the roll now.': 'Offline shot added.',
+  'Your shot is on the roll now.': 'Shot added.',
   'Shot discarded, the exposure is back.': 'Discarded. Frame back.',
   'A shot didn’t save. Check your signal.': 'Didn’t save. Signal?',
   'Someone took the last frame first.': 'Last frame taken.',
@@ -52,6 +55,7 @@ const TINY: Record<string, string> = {
   'Saved for later. No peeking!': 'Saved. No peeking!',
   'No exposures left on this roll.': 'No exposures left',
   'Developing any minute': 'Any minute now',
+  'Developing now': 'Developing',
   'Keep winding…': 'Keep winding…',
 };
 const TINY_PATTERNS: [RegExp, string][] = [
@@ -64,6 +68,7 @@ const TINY_PATTERNS: [RegExp, string][] = [
   [/^You’re in\. (\d+) shots? left on this roll\.$/, 'You’re in · $1 left'],
   [/^Uploading (\d+) waiting shots?…$/, 'Uploading $1…'],
   [/^(\d+) offline shots are on the roll now\.$/, '$1 offline shots added.'],
+  [/^(\d+) shots are on the roll now\.$/, '$1 shots added.'],
   [/^(\d+) left\. Make them count\.$/, '$1 left.'],
 ];
 export function tinyCopy(text: string): string {

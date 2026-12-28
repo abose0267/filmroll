@@ -3,12 +3,14 @@ import { deniedHint, readoutForms, shortCopy, tinyCopy } from './cameraCopy';
 
 describe('shortCopy', () => {
   it('maps every long line to ≤ 32 characters', () => {
-    for (const t of ['Offline · shots wait on this phone', 'Offline · 3 waiting on this phone', 'You’re in. 18 shots left on this roll.', 'You’re in. 1 shot left on this roll.', 'Saved. No one sees it till it develops.', 'No signal. Kept on this phone for now.', 'Kept on this phone. Uploading soon.', 'Your offline shot is on the roll now.', '2 offline shots are on the roll now.', 'Shot discarded, the exposure is back.', 'A shot didn’t save. Check your signal.', 'Phone storage full. Shot not kept.', 'Develops Jan 5, 8:30 PM · in 7 days']) {
+    for (const t of ['Offline · shots wait on this phone', 'Offline · 3 waiting on this phone', 'You’re in. 18 shots left on this roll.', 'You’re in. 1 shot left on this roll.', 'Saved. No one sees it till it develops.', 'No signal. Kept on this phone for now.', 'Kept on this phone. Uploading soon.', 'Your offline shot is on the roll now.', '2 offline shots are on the roll now.', 'Your shot is on the roll now.', '3 shots are on the roll now.', 'Shot discarded, the exposure is back.', 'A shot didn’t save. Check your signal.', 'Phone storage full. Shot not kept.', 'Develops Jan 5, 8:30 PM · in 7 days']) {
       expect(shortCopy(t).length, t).toBeLessThanOrEqual(32);
     }
     expect(shortCopy('You’re in. 18 shots left on this roll.')).toBe('You’re in. 18 shots left.');
     expect(shortCopy('Develops Fri 8 PM · in 3 days')).toBe('Develops Fri 8 PM');
     expect(shortCopy('Wind the film to shoot')).toBe('Wind the film to shoot');
+    expect(tinyCopy('Developing now')).toBe('Developing');
+    expect(tinyCopy('3 shots are on the roll now.')).toBe('3 shots added.');
   });
 });
 

@@ -156,6 +156,51 @@ export function undoneShots(): [string, Undone][] {
   return out;
 }
 
+/**
+ * The note typed on a shot that isn't saved yet, kept synchronously as it's typed (localStorage), so a
+ * caption written in the first moments after the shutter survives a page that dies before the shot's
+ * journal entry exists. Whichever upload settles the shot (this page, the next launch) carries it.
+ */
+const NOTE = 'filmroll:note:';
+export interface KeptNote { caption: string; location: string; at: number }
+export function keepNote(id: string, caption: string, location: string) {
+  try {
+    if (caption || location) localStorage.setItem(NOTE + id, JSON.stringify({ caption, location, at: Date.now() } satisfies KeptNote));
+    else localStorage.removeItem(NOTE + id);
+  } catch {
+    /* private mode or full: the journal entry still carries the note once it exists */
+  }
+}
+export function keptNote(id: string): KeptNote | null {
+  try {
+    const v = localStorage.getItem(NOTE + id);
+    return v ? (JSON.parse(v) as KeptNote) : null;
+  } catch {
+    return null;
+  }
+}
+export function clearNote(id: string) {
+  try {
+    localStorage.removeItem(NOTE + id);
+  } catch {
+    /* ignore */
+  }
+}
+/** Notes left behind by shots that are long settled (their shot never needed them). */
+function sweepNotes(keep: Set<string>) {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(NOTE)) continue;
+      const id = k.slice(NOTE.length);
+      const n = keptNote(id);
+      if (!keep.has(id) && (!n || Date.now() - n.at > 24 * 60 * 60_000)) localStorage.removeItem(k);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 let recovering: Promise<number> | null = null;
 /**
  * Develop the frames whose page died before their shot reached the queue, and queue them.
@@ -165,7 +210,9 @@ export function recoverRaw(uid: string): Promise<number> {
   return (recovering ??= (async () => {
     let queued = 0;
     try {
-      const mine = (await listRaw()).filter((r) => r.uid === uid && r.owner !== PAGE_ID);
+      const all = await listRaw();
+      sweepNotes(new Set(all.map((r) => r.id)));
+      const mine = all.filter((r) => r.uid === uid && r.owner !== PAGE_ID);
       if (!mine.length) return 0;
       const { decode, processPhoto } = await import('./image');
       for (const r of mine) {
@@ -176,9 +223,11 @@ export function recoverRaw(uid: string): Promise<number> {
             const bitmap = r.frame instanceof Blob ? await decode(r.frame) : await createImageBitmap(r.frame);
             const photo = await processPhoto(bitmap, { preset: r.preset, seed: r.seed, dateStamp: r.dateStamp, capturedAt: r.capturedAt });
             bitmap.close();
+            // the note typed before the page went (kept as it was typed)
+            const note = keptNote(r.id);
             await enqueue({
               id: r.id, uid: r.uid, groupId: r.groupId, rollId: r.rollId, preset: r.preset, capturedAt: r.capturedAt,
-              caption: '', location: '', requestId: r.id, photo, queuedAt: Date.now(), attempts: 0, encrypt: r.encrypt,
+              caption: note?.caption ?? '', location: note?.location ?? '', requestId: r.id, photo, queuedAt: Date.now(), attempts: 0, encrypt: r.encrypt,
             });
             queued++;
           } catch {

@@ -10,7 +10,7 @@ import { api, errorCode, errorMessage } from './api';
 import { processPhoto, type ProcessedPhoto } from './image';
 import { randomRequestId } from './format';
 import { PAGE_ID, enqueue, getQueued, isNetworkError, isQuotaError, isRetryable, removeQueued, updateQueued, type QueuedShot } from './queue';
-import { clearUndone, dropRaw, holdShotLock, markUndone } from './rawShot';
+import { clearNote, clearUndone, dropRaw, holdShotLock, keepNote, markUndone } from './rawShot';
 import { sealBlob, sealNote, senderKey } from './e2ee';
 import { SEALED_CONTENT_TYPE } from '@shared/sealed';
 import { MAX_PENDING_PER_USER } from '@shared/constants';
@@ -290,6 +290,7 @@ export class Shot {
 
   /** The shot no longer needs its journal entry (saved, undone or lost). */
   private async forget() {
+    clearNote(this.journalId);
     await this.dropRawFrame();
     this.release_lock();
     if (!this.journaled) return;
@@ -351,6 +352,9 @@ export class Shot {
 
   setNote(caption: string, location: string) {
     this.note = { caption, location };
+    // a live shot not yet on the roll: keep the note at once, where a page that dies now can't lose it
+    // (the queue's own uploads pass `queued` and carry their note already)
+    if (!this.o.queued && this.snap.state !== 'saved' && this.snap.state !== 'cancelled') keepNote(this.journalId, caption, location);
   }
 
   /**
@@ -454,7 +458,7 @@ export class Shot {
     this.tasks.forEach((t) => t.cancel());
     try {
       // same key as the journal entry, now without an owner: an ordinary waiting shot
-      await enqueue(this.record());
+      await enqueue({ ...this.record(), offline: !!this.o.offline || !navigator.onLine || this.networkFailure });
     } catch (e) {
       if (!isQuotaError(e)) throw e;
       this.set({ state: 'failed', error: 'Phone storage full. Shot not kept.', lost: false, network: false, storageFull: true, kept: false });
