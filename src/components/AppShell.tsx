@@ -56,7 +56,7 @@ function useUnread() {
 function Badge({ n }: { n: number }) {
   if (!n) return null;
   // ink on coral 4.6:1, on the light bar and the dark one alike
-  return <span aria-hidden className="absolute left-0 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-ink">{n > 9 ? '9+' : n}</span>;
+  return <span aria-hidden className="absolute left-0 top-0 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] font-bold leading-none text-ink">{n > 9 ? '9+' : n}</span>;
 }
 
 export function useNavShutter(s: NavShutter | null) {
@@ -102,7 +102,7 @@ function NavItem({ d, dark, unread, className }: { d: (typeof DESTS)[number]; da
     >
       {({ isActive }) => (
         <>
-          <span className={cx('relative grid h-7 w-[52px] place-items-center rounded-full transition-colors duration-200', isActive && (dark ? 'bg-white/10' : 'bg-ink/8'))}>
+          <span className={cx('relative grid h-[28px] w-[52px] place-items-center rounded-full transition-colors duration-200', isActive && (dark ? 'bg-white/10' : 'bg-ink/8'))}>
             {icon}
             {d.id === 'activity' && (
               <span className="absolute left-1/2 top-0 ml-[4px]">

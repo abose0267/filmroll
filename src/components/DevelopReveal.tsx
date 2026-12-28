@@ -72,7 +72,7 @@ export default function DevelopReveal({ roll, groupName, photos, onDone }: { rol
                 </FilmStrip>
               </motion.div>
               <p className="font-display text-hero">Developing…</p>
-              <p className="font-mono text-xs text-cream/68">{PRESETS[roll.preset].code} · {roll.exposuresUsed} exposures</p>
+              <p className="text-caption text-cream/68">{PRESETS[roll.preset].code} · {roll.exposuresUsed} exposures</p>
             </motion.div>
           )}
           {phase === 'contact' && (

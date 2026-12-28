@@ -123,7 +123,7 @@ const shutters = (page) => page.evaluate(() => [...document.querySelectorAll('bu
 }).map((b) => { const r = b.getBoundingClientRect(); return { inMain: !!b.closest('main[aria-label="Camera"]'), inNav: !!b.closest('nav'), x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
 
 async function main() {
-  const { page: p } = await user('Arka');
+  const { page: p } = await user('Tester');
   await p.setViewportSize({ width: 390, height: 844 });
   // group + first roll (12 shots, develops when full)
   await p.getByRole('button', { name: 'Start a group' }).click();

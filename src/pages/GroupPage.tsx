@@ -101,7 +101,7 @@ function ActiveRoll({ group, roll, members, myUid }: { group: GroupDoc; roll: Ro
         <p className={cx('text-eyebrow uppercase', t.soft)}>In the camera</p>
         <span className="inline-flex h-[26px] shrink-0 items-center rounded-full px-2.5 text-caption" style={{ background: tint(t.fg, 0.12) }}>{PRESETS[roll.preset].name}</span>
       </div>
-      <h2 id="active-roll" className={cx('mt-1.5 line-clamp-2 break-words font-display', long ? 'text-[1.375rem] leading-[1.2]' : 'text-title')}>{roll.name}</h2>
+      <h2 id="active-roll" className={cx('mt-1.5 line-clamp-3 break-words font-display', long ? 'text-[1.375rem] leading-[1.2]' : 'text-title')}>{roll.name}</h2>
       <p className={cx('mt-1 text-small', t.soft)}>{developLine(roll, Date.now(), undefined, undefined, { count: false })}</p>
       <div className="mt-5 flex justify-center">
         <DisposableCamera preset={roll.preset} width={200} counter={false} />

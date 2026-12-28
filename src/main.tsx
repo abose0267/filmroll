@@ -13,6 +13,20 @@ createRoot(document.getElementById('root')!).render(
 // App-shell service worker (production only). Photos are never cached by it.
 // A new build activates at once (skipWaiting + clientsClaim); the page then reloads onto it, but
 // never while a shot's note is open: that waits until the note is saved or closed.
+// After a deploy, a page still running the old build can ask for a chunk that no longer exists.
+// Reload onto the new build once instead of breaking (not again within a minute, so it can't loop).
+window.addEventListener('vite:preloadError', (e) => {
+  try {
+    const last = Number(sessionStorage.getItem('filmroll:chunk-reload') || 0);
+    if (Date.now() - last < 60_000) return;
+    sessionStorage.setItem('filmroll:chunk-reload', String(Date.now()));
+  } catch {
+    return;
+  }
+  e.preventDefault();
+  location.reload();
+});
+
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   // a shot's note is open, or someone is typing (a comment, a group name): reloading would lose it
   const noteOpen = () => {

@@ -108,7 +108,7 @@ async function tourAt(page, label, gid, rid, sizes, phase) {
 }
 
 try {
-  const alice = await user('Arka');
+  const alice = await user('Tester');
   const p = alice.page;
   await p.getByRole('button', { name: 'Start a group' }).click();
   await p.getByLabel('Group name').fill('Test Group');
