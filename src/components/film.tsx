@@ -98,7 +98,7 @@ export function FilmCanister({ preset, title, sub, className }: { preset: Preset
       {/* film leader */}
       <path d="M90 40 h22 v42 h-22 z" fill="#3a2a1d" />
       {[44, 52, 60, 68, 76].map((y) => <rect key={y} x="105" y={y} width="4" height="4" rx="1" fill="#F4EBDD" opacity="0.8" />)}
-      <text x="55" y="50" textAnchor="middle" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="12">FilmRoll</text>
+      <text x="55" y="50" textAnchor="middle" fill={c.text} fontFamily="Fraunces, serif" fontWeight="700" fontSize="12" textLength="48" lengthAdjust="spacingAndGlyphs" textRendering="geometricPrecision">FilmRoll</text>
       <text x="55" y="66" textAnchor="middle" fill={c.text} fontFamily="DM Mono, monospace" fontSize="8.5" opacity="0.9">{PRESETS[preset].code}</text>
       <foreignObject x="22" y="70" width="66" height="26">
         <div style={{ color: c.text, fontFamily: 'DM Sans, sans-serif', fontWeight: 600, fontSize: 8, lineHeight: '10px', textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{title}</div>

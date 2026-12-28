@@ -1170,7 +1170,7 @@ export function Camera({ roll: rollProp, group, choices, onPick, embedded }: { r
     const size = px < 80 ? 'md' : 'lg';
     if (stage === 'note') {
       return (
-        <span aria-hidden className="grid shrink-0 place-items-center rounded-full ring-[3px] ring-inset ring-cream/25" style={{ width: px, height: px }}>
+        <span aria-hidden className="grid shrink-0 place-items-center rounded-full opacity-40 ring-[3px] ring-inset ring-cream/25" style={{ width: px, height: px }}>
           <ShutterFace face="hollow" size={size} />
         </span>
       );

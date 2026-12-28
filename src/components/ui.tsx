@@ -293,7 +293,8 @@ export function PageHeader({ title, back, right, sub, background, color }: { tit
           </IconButton>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-title">{title}</h1>
+          {/* a long name steps down a size and wraps to two lines instead of cutting off */}
+          <h1 className={cx('line-clamp-2 font-display [overflow-wrap:anywhere]', typeof title === 'string' && title.length > 12 ? 'text-title !text-[1.375rem] !leading-[1.2]' : 'text-title')}>{title}</h1>
           {sub && <p className={cx('mt-0.5 truncate text-small', !color && 'text-ink-soft')} style={color ? { color, opacity: 0.75 } : undefined}>{sub}</p>}
         </div>
         {right}

@@ -132,7 +132,7 @@ body {
 
 .font-display { font-optical-sizing: auto; font-variation-settings: normal; }
 /* big titles keep the editorial cut; 20 px section titles use a text cut so word spaces don't collapse */
-.font-display.text-title, .font-display.text-hero { font-variation-settings: 'opsz' 72; }
+.font-display.text-title, .font-display.text-hero { font-variation-settings: 'opsz' 72; word-spacing: 0.05em; }
 .font-display.text-section { font-variation-settings: 'opsz' 32; letter-spacing: 0; }
 
 /* Film strip sprocket holes */

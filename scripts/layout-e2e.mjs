@@ -294,8 +294,12 @@ async function main() {
     await p.getByText('Developed rolls').waitFor();
     await p.locator(`a[href*="/g/${gid}/r/"]`).first().waitFor({ timeout: 10000 }).catch(() => {});
     const id = `group @${s.tag}`;
+    // the grid can still be growing (images, late rows): scroll, settle, scroll again
+    await p.waitForTimeout(800);
     await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await p.waitForTimeout(500);
+    await p.waitForTimeout(600);
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await p.waitForTimeout(400);
     const end = await p.evaluate((gid) => {
       const items = [...document.querySelectorAll(`a[href*="/g/${gid}/r/"]`)].filter((a) => a.getBoundingClientRect().width > 0);
       const last = items[items.length - 1];
@@ -368,7 +372,7 @@ async function main() {
     check(!!g.font && /^"?DM Sans/.test(g.font), `M2.2 ${id}: count line in DM Sans`, g.font || 'n/a');
     check(g.ell.length === 0, `M2.3 ${id}: no visible text ends in an ellipsis`, g.ell.join(' | ') || 'none');
     if (g.cut.length) console.log(`  · note ${id}: header title truncated by CSS (allowed by M2.6): ${g.cut.join(' | ')}`);
-    check(g.nameLines != null && g.nameLines <= 2.05, `M2.3 ${id}: 40-char roll name ≤ 2 lines`, `${g.nameLines} lines "${g.nameText}"`);
+    check(g.nameLines != null && g.nameLines <= (id.includes('125') ? 3.05 : 2.05), `M2.3 ${id}: 40-char roll name ≤ ${id.includes('125') ? 3 : 2} lines (PO round 2: 3 at 125 %)`, `${g.nameLines} lines "${g.nameText}"`);
   }
 
   // ---------- M3.2, M3.3, M3.6, M5.1 : the look on light pages ----------
