@@ -60,9 +60,8 @@ function phoneShares(): boolean {
 type State =
   | { at: 'idle'; note?: string }
   | { at: 'getting'; done: number; total: number }
-  | { at: 'ready'; batch: number; total: number; hint?: string }
+  | { at: 'ready'; from: number; n: number; total: number; first: boolean; last: boolean; hint?: string }
   | { at: 'packing'; total: number }
-  | { at: 'saved'; count: number; total: number; next: boolean }
   | { at: 'all'; total: number; zip: boolean }
   | { at: 'partial'; saved: number; total: number; failed: PhotoDoc[] }
   | { at: 'none' }
@@ -70,9 +69,20 @@ type State =
   | { at: 'signedout' };
 
 /**
+ * A share sheet takes at most this many photos and this many bytes at once. iPhone refuses (or the
+ * page runs out of memory on) a sheet of ten full-size originals, which can be 15 MB each.
+ */
+const SHEET_MAX_FILES = BATCH;
+const SHEET_MAX_BYTES = 24 * 1024 * 1024;
+
+/** Is this error the person closing the share sheet themselves? */
+const closedSheet = (e: unknown) => (e as Error)?.name === 'AbortError';
+
+/**
  * "Save all N" on a developed album: every original you can see, full size, decrypted on the
- * phone for encrypted groups. Phones get share-sheet batches of 10 (one tap each, the sheet needs a
- * fresh tap); computers get one ZIP.
+ * phone for encrypted groups. Phones get share sheets of up to 10 (one tap each: the sheet must
+ * open inside the tap, so a sheet's photos are always fetched before its button shows); computers
+ * get one ZIP.
  */
 export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gid: string; rid: string; groupName: string; rollName: string; photos: PhotoDoc[] }) {
   const online = useOnline();
@@ -80,8 +90,13 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
   const [spoken, setSpoken] = useState('');
   const ctl = useRef<AbortController | null>(null);
   const phone = useRef<boolean | null>(null);
-  // phone path: the batches, each fetched once (the next one while the share sheet is open)
-  const batches = useRef<Promise<Got>[]>([]);
+  // phone path: photos are fetched ahead in tens; fetched files wait in `pending` until a sheet takes them
+  const list = useRef<PhotoDoc[]>([]);
+  const next = useRef(0);
+  const pending = useRef<File[]>([]);
+  const chunk = useRef<File[] | null>(null);
+  const loading = useRef<Promise<void> | null>(null);
+  const maxFiles = useRef(SHEET_MAX_FILES);
   const savedCount = useRef(0);
   const failedAll = useRef<PhotoDoc[]>([]);
   const total = useRef(photos.length);
@@ -102,71 +117,95 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
 
   const signedOut = () => !auth.currentUser;
   const fail = (e: unknown) => {
-    if ((e as Error)?.name === 'AbortError') return;
+    if (closedSheet(e)) return;
     setSt(signedOut() ? { at: 'signedout' } : { at: 'none' });
   };
 
-  /** Phone: get batch i (and keep the promise, so it's fetched once). */
-  function batch(list: PhotoDoc[], i: number, signal: AbortSignal, onOne: () => void) {
-    batches.current[i] ??= fetchAll(gid, rid, list.slice(i * BATCH, (i + 1) * BATCH), signal, onOne);
-    return batches.current[i];
+  /** Phone: fetch the next ten into `pending` (once at a time). */
+  function load(signal: AbortSignal, onOne: () => void): Promise<void> {
+    loading.current ??= (async () => {
+      const from = next.current;
+      const slice = list.current.slice(from, from + BATCH);
+      next.current = from + slice.length;
+      const got = await fetchAll(gid, rid, slice, signal, onOne);
+      pending.current.push(...got.files);
+      failedAll.current = [...failedAll.current, ...got.failed];
+    })().finally(() => {
+      loading.current = null;
+    });
+    return loading.current;
   }
 
-  async function start(list: PhotoDoc[]) {
-    ctl.current?.abort();
-    const c = new AbortController();
-    ctl.current = c;
-    phone.current = phoneShares();
-    total.current = list.length;
-    failedAll.current = [];
-    savedCount.current = 0;
-    batches.current = [];
-    let done = 0;
-    const tick = () => setSt({ at: 'getting', done: ++done, total: list.length });
-    setSt({ at: 'getting', done: 0, total: list.length });
+  const nothingLeft = () => !pending.current.length && next.current >= list.current.length && !loading.current;
+
+  /** Takes the next sheet's worth from `pending`: up to the file and byte limits, at least one photo. */
+  function takeChunk(): File[] {
+    const out: File[] = [];
+    let bytes = 0;
+    while (pending.current.length && out.length < maxFiles.current) {
+      const f = pending.current[0];
+      if (out.length && bytes + f.size > SHEET_MAX_BYTES) break;
+      out.push(pending.current.shift()!);
+      bytes += f.size;
+    }
+    return out;
+  }
+
+  /** Phone: get the next sheet ready (fetching if needed), then show its button. */
+  async function prepare(first: boolean, hint?: string) {
+    const c = ctl.current;
+    if (!c) return;
     try {
-      if (phone.current) {
-        listRef.current = list;
-        const got = await batch(list, 0, c.signal, tick);
-        afterBatch(got, 0);
-      } else {
-        const got = await fetchAll(gid, rid, list, c.signal, tick);
-        failedAll.current = got.failed;
-        if (!got.files.length) return setSt(signedOut() ? { at: 'signedout' } : { at: 'none' });
-        setSt({ at: 'packing', total: list.length });
-        const { makeZip } = await import('@/lib/zip');
+      // fill up so a full sheet's worth is waiting, unless everything has been fetched
+      while (pending.current.length < maxFiles.current && (next.current < list.current.length || loading.current)) {
+        let done = savedCount.current + pending.current.length + failedAll.current.length;
+        // say so while we wait: the old sheet's button must not stay up with nothing behind it
+        setSt({ at: 'getting', done, total: total.current });
+        await load(c.signal, () => setSt({ at: 'getting', done: ++done, total: total.current }));
         if (c.signal.aborted) return;
-        const zip = await makeZip(got.files.map((f) => ({ name: f.name, data: f, date: new Date(f.lastModified) })));
-        if (c.signal.aborted) return;
-        download(zip, `filmroll-${slug(groupName)}-${slug(rollName)}.zip`);
-        setSt(got.failed.length ? { at: 'partial', saved: got.files.length, total: list.length, failed: got.failed } : { at: 'all', total: got.files.length, zip: true });
+        if (pending.current.length >= maxFiles.current) break;
       }
+      if (c.signal.aborted) return;
+      if (!pending.current.length) return finish();
+      chunk.current = takeChunk();
+      const n = chunk.current.length;
+      setSt({ at: 'ready', from: savedCount.current + 1, n, total: total.current, first, last: nothingLeft(), hint });
+      // fetch the next ten while this sheet waits for its tap, so the next tap is instant
+      if (next.current < list.current.length) void load(c.signal, () => undefined).catch(() => undefined);
     } catch (e) {
       fail(e);
     }
   }
-  const listRef = useRef<PhotoDoc[]>([]);
 
-  function afterBatch(got: Got, i: number) {
-    failedAll.current = [...failedAll.current, ...got.failed];
-    if (!got.files.length && !got.failed.length) return setSt({ at: 'all', total: savedCount.current, zip: false });
-    if (!got.files.length) {
-      // nothing in this batch loaded: move on, or finish
-      const more = (i + 1) * BATCH < listRef.current.length;
-      if (more) return void nextBatch(i + 1);
-      return finish();
-    }
-    setSt({ at: 'ready', batch: i, total: listRef.current.length });
-  }
-
-  async function nextBatch(i: number) {
-    const c = ctl.current;
-    if (!c) return;
-    let done = i * BATCH;
+  async function start(photoList: PhotoDoc[]) {
+    ctl.current?.abort();
+    const c = new AbortController();
+    ctl.current = c;
+    phone.current = phoneShares();
+    total.current = photoList.length;
+    failedAll.current = [];
+    savedCount.current = 0;
+    list.current = photoList;
+    next.current = 0;
+    pending.current = [];
+    chunk.current = null;
+    loading.current = null;
+    maxFiles.current = SHEET_MAX_FILES;
+    let done = 0;
+    const tick = () => setSt({ at: 'getting', done: ++done, total: photoList.length });
+    setSt({ at: 'getting', done: 0, total: photoList.length });
+    if (phone.current) return prepare(true);
     try {
-      const p = batch(listRef.current, i, c.signal, () => setSt({ at: 'getting', done: ++done, total: listRef.current.length }));
-      const got = await p;
-      afterBatch(got, i);
+      const got = await fetchAll(gid, rid, photoList, c.signal, tick);
+      failedAll.current = got.failed;
+      if (!got.files.length) return setSt(signedOut() ? { at: 'signedout' } : { at: 'none' });
+      setSt({ at: 'packing', total: photoList.length });
+      const { makeZip } = await import('@/lib/zip');
+      if (c.signal.aborted) return;
+      const zip = await makeZip(got.files.map((f) => ({ name: f.name, data: f, date: new Date(f.lastModified) })));
+      if (c.signal.aborted) return;
+      download(zip, `filmroll-${slug(groupName)}-${slug(rollName)}.zip`);
+      setSt(got.failed.length ? { at: 'partial', saved: got.files.length, total: photoList.length, failed: got.failed } : { at: 'all', total: got.files.length, zip: true });
     } catch (e) {
       fail(e);
     }
@@ -178,24 +217,56 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
     else setSt({ at: 'all', total: savedCount.current, zip: false });
   }
 
-  /** Phone: one tap, one share sheet, for the batch that's ready. */
-  async function shareBatch(i: number) {
-    const c = ctl.current;
-    if (!c) return;
-    const got = await batches.current[i];
-    const list = listRef.current;
-    const more = (i + 1) * BATCH < list.length;
-    // fetch the next 10 while the sheet is open, so the next tap is instant
-    if (more) void batch(list, i + 1, c.signal, () => undefined).catch(() => undefined);
+  /** Puts the files back at the front of the queue and offers a smaller sheet, in a fresh tap. */
+  function smaller(files: File[], hint: string) {
+    maxFiles.current = Math.max(1, Math.ceil(files.length / 2));
+    pending.current.unshift(...files);
+    chunk.current = takeChunk();
+    const n = chunk.current.length;
+    const first = savedCount.current === 0;
+    setSt({ at: 'ready', from: savedCount.current + 1, n, total: total.current, first, last: nothingLeft(), hint });
+  }
+
+  /**
+   * Phone: one tap, one share sheet. The sheet opens synchronously inside the tap (no waiting
+   * first), because iPhone only opens a share sheet straight from a tap.
+   */
+  function shareChunk() {
+    const files = chunk.current;
+    if (!files?.length || !ctl.current) return;
+    let sheet: Promise<void>;
     try {
-      await navigator.share({ files: got.files });
+      // a sheet the phone says it can't take is halved before it's tried
+      if (files.length > 1 && navigator.canShare && !navigator.canShare({ files })) {
+        const keep = files.slice(0, Math.ceil(files.length / 2));
+        pending.current.unshift(...files.slice(keep.length));
+        maxFiles.current = keep.length;
+        chunk.current = keep;
+        return shareChunk();
+      }
+      sheet = navigator.share({ files });
     } catch (e) {
-      if ((e as Error).name === 'AbortError') return setSt({ at: 'ready', batch: i, total: listRef.current.length, hint: 'Nothing was saved yet.' });
-      return fail(e);
+      sheet = Promise.reject(e);
     }
-    savedCount.current += got.files.length;
-    if (!more) return finish();
-    setSt({ at: 'saved', count: savedCount.current, total: list.length, next: true });
+    chunk.current = null;
+    sheet.then(
+      () => {
+        savedCount.current += files.length;
+        if (nothingLeft()) return finish();
+        void prepare(false);
+      },
+      (e: unknown) => {
+        if (closedSheet(e)) {
+          chunk.current = files;
+          return setSt({ at: 'ready', from: savedCount.current + 1, n: files.length, total: total.current, first: savedCount.current === 0, last: nothingLeft(), hint: 'Nothing was saved yet.' });
+        }
+        // the phone refused the sheet (too many, too large, or the tap went stale): never "couldn't load"
+        console.warn('FilmRoll: share sheet refused', (e as Error)?.name, (e as Error)?.message);
+        if (files.length > 1) return smaller(files, 'Your phone took too many at once. Saving fewer at a time.');
+        chunk.current = files;
+        setSt({ at: 'ready', from: savedCount.current + 1, n: 1, total: total.current, first: savedCount.current === 0, last: nothingLeft(), hint: 'Your phone didn’t open the share sheet. Tap to try again.' });
+      },
+    );
   }
 
   function cancel() {
@@ -231,33 +302,24 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
     );
   }
 
-  const working = st.at === 'getting' || st.at === 'packing' || st.at === 'ready' || st.at === 'saved';
+  const working = st.at === 'getting' || st.at === 'packing' || st.at === 'ready';
   const progress = st.at === 'getting' ? st.done / st.total
     : st.at === 'packing' ? 1
-    : st.at === 'ready' ? Math.min(1, ((st.batch + 1) * BATCH) / total.current)
-    : st.at === 'saved' ? st.count / st.total
+    : st.at === 'ready' ? (st.from - 1) / st.total
     : st.at === 'all' ? 1
     : st.at === 'partial' || st.at === 'stopped' ? st.saved / st.total
     : 0;
-  const icon = st.at === 'saved' || st.at === 'all' ? <Check className="size-4 shrink-0 text-ok" aria-hidden />
+  const icon = st.at === 'ready' && !st.first ? <Check className="size-4 shrink-0 text-ok" aria-hidden />
+    : st.at === 'all' ? <Check className="size-4 shrink-0 text-ok" aria-hidden />
     : st.at === 'partial' || st.at === 'none' ? <AlertCircle className="size-4 shrink-0 text-danger" aria-hidden />
     : null;
   let action: { label: string; onClick: () => void } | null = null;
   let hint: string | undefined;
   if (st.at === 'getting' && phone.current) hint = 'Full-size originals, straight to this phone.';
   if (st.at === 'ready') {
-    const n = batchSize(st.batch, total.current);
-    action = { label: `Save ${n} photos`, onClick: () => void shareBatch(st.batch) };
-    hint = st.hint ?? 'Then choose Save in the share sheet.';
-  }
-  if (st.at === 'saved') {
-    const i = Math.ceil(st.count / BATCH);
-    const n = batchSize(i, st.total);
-    const last = (i + 1) * BATCH >= st.total;
-    action = { label: last ? `Save the last ${n}` : `Save the next ${n}`, onClick: () => {
-      const got = batches.current.at(i);
-      void (got ? got.then((g) => (g.files.length ? shareBatch(i) : afterBatch(g, i)), () => nextBatch(i)) : nextBatch(i));
-    } };
+    const label = st.first ? (st.n === 1 ? 'Save 1 photo' : `Save ${st.n} photos`) : st.last ? (st.n === 1 ? 'Save the last one' : `Save the last ${st.n}`) : `Save the next ${st.n}`;
+    action = { label, onClick: shareChunk };
+    hint = st.hint ?? (st.first ? 'Then choose Save in the share sheet.' : undefined);
   }
   if (st.at === 'partial') {
     action = { label: 'Try again', onClick: () => void start(st.failed) };
@@ -283,7 +345,7 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
         <div className={cx('h-full rounded-full bg-coral-deep', st.at !== 'all' && 'transition-[width] duration-200 motion-reduce:transition-none')} style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
       {action && (
-        <Button className="mt-3 w-full" icon={st.at === 'ready' || st.at === 'saved' ? <Download className="size-5" /> : undefined} onClick={action.onClick}>
+        <Button className="mt-3 w-full" icon={st.at === 'ready' ? <Download className="size-5" /> : undefined} onClick={action.onClick}>
           {action.label}
         </Button>
       )}
@@ -295,17 +357,12 @@ export default function SaveRoll({ gid, rid, groupName, rollName, photos }: { gi
   );
 }
 
-function batchSize(i: number, total: number) {
-  return Math.max(0, Math.min(BATCH, total - i * BATCH));
-}
-
 function lineOf(st: State): string {
   switch (st.at) {
     case 'idle': return '';
     case 'getting': return `Getting ${Math.max(1, Math.min(st.total, st.done + 1))} of ${st.total}…`;
     case 'packing': return 'Packing the zip…';
-    case 'ready': return `Photos ${st.batch * BATCH + 1}–${st.batch * BATCH + batchSize(st.batch, st.total)} are ready`;
-    case 'saved': return `Saved ${st.count} of ${st.total}`;
+    case 'ready': return st.first ? (st.n === 1 ? `Photo ${st.from} is ready` : `Photos ${st.from}–${st.from + st.n - 1} are ready`) : `Saved ${st.from - 1} of ${st.total}`;
     case 'all': return st.zip ? `Saved ${st.total} photos to your downloads.` : `All ${st.total} are on your phone.`;
     case 'partial': return `Saved ${st.saved} of ${st.total}. ${st.failed.length} couldn’t load.`;
     case 'none': return 'Couldn’t load the photos. Check your signal.';
