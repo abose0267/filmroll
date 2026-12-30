@@ -376,6 +376,38 @@ try {
   const shares = await bob.page.evaluate(() => window.__shares);
   log(shares.length === 2 && shares[0].length === 10 && shares[1].length === 2 && shares.flat().every(Boolean), `phone: two share sheets of 10 and 2 JPEGs (${shares.map((x) => x.length).join(', ')})`);
   await shot(bob.page, '13c-saved-all');
+  // iPhone opens a share sheet only straight from a tap, and can refuse a sheet that's too big:
+  // each sheet must open in the same task as its tap, and a refused sheet is offered again smaller
+  // (never "couldn't load", never a lost photo).
+  await bob.page.evaluate(() => {
+    window.__sheets = [];
+    window.__refused = 0;
+    window.__staleTaps = 0;
+    let inTap = false;
+    addEventListener('click', () => { inTap = true; setTimeout(() => { inTap = false; }, 0); }, true);
+    navigator.canShare = () => true;
+    navigator.share = (d) => {
+      if (!inTap) { window.__staleTaps++; return Promise.reject(new DOMException('not from a tap', 'NotAllowedError')); }
+      if (d.files.length > 4) { window.__refused++; return Promise.reject(new DOMException('too many', 'NotAllowedError')); }
+      window.__sheets.push(d.files.map((f) => f.name));
+      return Promise.resolve();
+    };
+  });
+  await bob.page.getByRole('button', { name: 'Save again' }).click();
+  await bob.page.getByRole('button', { name: 'Save all 12' }).click();
+  for (let i = 0; i < 12; i++) {
+    const done = bob.page.getByText('All 12 are on your phone.');
+    const next = bob.page.getByRole('button', { name: /^Save (\d+ photos?|the next \d+|the last (\d+|one))$/ });
+    await done.or(next).first().waitFor({ timeout: 30000 });
+    if (await done.isVisible()) break;
+    await next.click();
+  }
+  await bob.page.getByText('All 12 are on your phone.').waitFor();
+  const strict = await bob.page.evaluate(() => ({ sheets: window.__sheets, refused: window.__refused, stale: window.__staleTaps, lost: document.body.innerText.includes('Couldn’t load') }));
+  const names = strict.sheets.flat();
+  log(strict.stale === 0, `phone: every share sheet opens straight from its tap (${strict.stale} opened late)`);
+  log(strict.refused > 0 && strict.sheets.every((x) => x.length <= 4) && !strict.lost, `phone: a refused sheet is offered again smaller, with no "couldn't load" (${strict.refused} refused; sheets ${strict.sheets.map((x) => x.length).join(', ')})`);
+  log(names.length === 12 && new Set(names).size === 12 && names.join() === [...names].sort().join(), `phone: all 12 saved once each, in frame order (${names.length})`);
   await bob.page.waitForTimeout(500);
   await bob.page.mouse.wheel(0, -3000);
   await bob.page.getByRole('button', { name: /Open frame 1:/ }).click();
